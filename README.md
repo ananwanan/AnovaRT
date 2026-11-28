@@ -27,6 +27,8 @@ M4 adds cooperative task contexts with independent static stacks, SVC startup, a
 
 M5 adds fixed-priority preemption, five-tick round robin, blocking and interrupt-driven Idle. Build the validation image with `cargo m5-build` (TLSF) or `cargo m5-no-heap-build`. See the [scheduler overview](docs/scheduler/OVERVIEW.md) and the [hardware procedure](docs/validation/M5-hardware-template.md). Board acceptance is tracked in [Progress](docs/PROGRESS.md).
 
+M6 adds allocation-free mutexes with transitive priority inheritance, semaphores and event flags. Build the validation image with `cargo m6-build` (TLSF) or `cargo m6-no-heap-build`. See the [synchronization design](docs/sync/OVERVIEW.md) and [board procedure](docs/validation/M6-hardware-template.md).
+
 ## Documentation
 - [Roadmap](docs/ROADMAP.md)
 - [Progress](docs/PROGRESS.md)
