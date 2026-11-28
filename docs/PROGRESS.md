@@ -56,6 +56,7 @@ the remaining board acceptance checks. See the
 [M6 hardware procedure](validation/M6-hardware-template.md).
 
 M7 IPC and software timers passed [local verification](validation/M7-local-2026-11-29.md).
-The [M7 hardware procedure](validation/M7-hardware-template.md) is pending
-operator approval and board execution. See the [IPC plan](ipc/PLAN.md)
+The maintainer supplied a [passing UART excerpt](validation/M7-hardware-2026-11-29.md)
+for one board run. Profile identification and the full
+[hardware checklist](validation/M7-hardware-template.md) remain pending. See the [IPC plan](ipc/PLAN.md)
 and [timer plan](timer/PLAN.md) for the staged implementation.
