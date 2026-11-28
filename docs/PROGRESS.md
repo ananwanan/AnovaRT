@@ -56,7 +56,7 @@ the remaining board acceptance checks. See the
 [M6 hardware procedure](validation/M6-hardware-template.md).
 
 M7 IPC and software timers passed [local verification](validation/M7-local-2026-11-29.md).
-The maintainer supplied a [passing UART excerpt](validation/M7-hardware-2026-11-29.md)
-for one board run. Profile identification and the full
-[hardware checklist](validation/M7-hardware-template.md) remain pending. See the [IPC plan](ipc/PLAN.md)
+The [HSI 8 MHz No Heap board run](validation/M7-hardware-2026-11-29.md) passed
+with one million verified messages, DWT measurements and stack watermarks.
+The remaining profiles and [hardware checklist](validation/M7-hardware-template.md) are pending. See the [IPC plan](ipc/PLAN.md)
 and [timer plan](timer/PLAN.md) for the staged implementation.

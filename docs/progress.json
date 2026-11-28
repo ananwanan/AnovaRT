@@ -174,6 +174,12 @@
           "environment": "Windows x86_64, Rust 1.100.0, thumbv7m-none-eabi; Host, builds, Clippy and ELF only",
           "result": "pass",
           "artifact": "docs/validation/M7-local-2026-11-29.md"
+        },
+        {
+          "commit": "43e3a15b02c8967977063af5aaf6f56f99be6c66",
+          "environment": "Elite ME V6 / STM32F103ZET6, HSI 8 MHz, No Heap, forced wrap disabled, maintainer UART transcript; commit is the repository reference and the exact flashed ELF is unidentified",
+          "result": "pass",
+          "artifact": "docs/validation/M7-hardware-2026-11-29.md"
         }
       ]
     },
