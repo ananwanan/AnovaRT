@@ -178,7 +178,8 @@ fn checks() {
     let regions = memory::regions();
     assert!(context::uses_process_stack());
     assert!(regions.sram.contains(&context::process_stack_pointer()));
-    assert!(regions.main_stack.contains(&context::main_stack_pointer()));
+    // Thread runs on PSP. Exception return leaves the unused MSP at its top.
+    assert_eq!(context::main_stack_pointer(), regions.main_stack.end);
     assert!(runtime::consistent());
 }
 
