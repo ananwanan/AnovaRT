@@ -166,9 +166,16 @@
       "depends_on": [
         "M6"
       ],
-      "status": "in_progress",
+      "status": "implemented",
       "acceptance": "Bounded queues and software timers; test full queues, cancellation and tick wraparound.",
-      "evidence": []
+      "evidence": [
+        {
+          "commit": "43e3a15b02c8967977063af5aaf6f56f99be6c66",
+          "environment": "Windows x86_64, Rust 1.100.0, thumbv7m-none-eabi; Host, builds, Clippy and ELF only",
+          "result": "pass",
+          "artifact": "docs/validation/M7-local-2026-11-29.md"
+        }
+      ]
     },
     {
       "id": "M8",
