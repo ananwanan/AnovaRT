@@ -13,7 +13,7 @@ States: planned, in_progress, blocked, implemented (awaiting acceptance), done. 
 | M2 | Interrupts and exceptions | done |
 | M3 | Memory management | done |
 | M4 | Task context | done |
-| M5 | Real-time scheduling | planned |
+| M5 | Real-time scheduling | in_progress |
 | M6 | Synchronization | planned |
 | M7 | IPC and timers | planned |
 | M8 | Device model | planned |

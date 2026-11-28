@@ -120,7 +120,7 @@
       "depends_on": [
         "M4"
       ],
-      "status": "planned",
+      "status": "in_progress",
       "acceptance": "Fixed-priority preemption, equal-priority round robin, blocking and waking; measure latency.",
       "evidence": []
     },
