@@ -120,7 +120,7 @@
       "depends_on": [
         "M4"
       ],
-      "status": "implemented",
+      "status": "done",
       "acceptance": "Fixed-priority preemption, equal-priority round robin, blocking and waking; measure latency.",
       "evidence": [
         {
@@ -128,6 +128,12 @@
           "environment": "Windows 11 x86_64, Rust 1.100.0, thumbv7m-none-eabi local checks",
           "result": "pass",
           "artifact": "docs/validation/M5-local-2026-11-28.md"
+        },
+        {
+          "commit": "aaf747f61fe6a152dee368acd5bf7eab1d4c373f",
+          "environment": "Elite ME V6 / STM32F103ZET6, maintainer report, HSI and HSE/PLL with and without TLSF. Commit is the repository reference at acceptance.",
+          "result": "pass",
+          "artifact": "docs/validation/M5-hardware-2026-11-28.md"
         }
       ]
     },

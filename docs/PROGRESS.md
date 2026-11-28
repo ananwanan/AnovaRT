@@ -13,7 +13,7 @@ States: planned, in_progress, blocked, implemented (awaiting acceptance), done. 
 | M2 | Interrupts and exceptions | done |
 | M3 | Memory management | done |
 | M4 | Task context | done |
-| M5 | Real-time scheduling | implemented |
+| M5 | Real-time scheduling | done |
 | M6 | Synchronization | planned |
 | M7 | IPC and timers | planned |
 | M8 | Device model | planned |
@@ -46,4 +46,4 @@ M4 substage evidence is in the [local validation record](validation/M4-local-202
 
 The [M4 board record](validation/M4-hardware-2026-11-28.md) includes stress, DWT, SWD reset and maintainer-confirmed standalone checks.
 
-M5 passed [local verification](validation/M5-local-2026-11-28.md). Board acceptance is pending. See the [hardware session record](validation/M5-hardware-2026-11-28.md).
+M5 passed [local verification](validation/M5-local-2026-11-28.md) and [maintainer-reported board acceptance](validation/M5-hardware-2026-11-28.md), including all four clock/heap combinations, forced Tick wrap, physical RESET and standalone cold boot.
