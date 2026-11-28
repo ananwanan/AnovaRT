@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Fixed-priority single-core policy. The caller serializes transactions.
 
+#[cfg(feature = "synchronization")]
+pub mod sync;
+
 use super::{Error, State, Table, Task, TaskId};
 
 pub const IDLE_PRIORITY: u8 = 31;
@@ -51,6 +54,8 @@ pub struct Scheduler<T, const N: usize = 8> {
     queues: [Queue; IDLE_PRIORITY as usize],
     ready: u32,
     action: Action,
+    #[cfg(feature = "synchronization")]
+    sync: sync::StateData<N>,
 }
 
 impl<T, const N: usize> Default for Scheduler<T, N> {
@@ -71,6 +76,8 @@ impl<T, const N: usize> Scheduler<T, N> {
             }; IDLE_PRIORITY as usize],
             ready: 0,
             action: Action::Keep,
+            #[cfg(feature = "synchronization")]
+            sync: sync::StateData::new(),
         }
     }
 
@@ -85,6 +92,10 @@ impl<T, const N: usize> Scheduler<T, N> {
         }
         let id = self.table.create(name, context)?;
         self.metadata[id.slot].priority = priority;
+        #[cfg(feature = "synchronization")]
+        {
+            self.sync.base[id.slot] = priority;
+        }
         self.enqueue(id.slot);
         Ok(id)
     }
@@ -109,6 +120,10 @@ impl<T, const N: usize> Scheduler<T, N> {
     pub fn reap(&mut self, id: TaskId) -> Result<T, Error> {
         let context = self.table.reap(id)?;
         self.metadata[id.slot] = Meta::EMPTY;
+        #[cfg(feature = "synchronization")]
+        {
+            self.sync.base[id.slot] = IDLE_PRIORITY;
+        }
         Ok(context)
     }
 
@@ -189,6 +204,10 @@ impl<T, const N: usize> Scheduler<T, N> {
     }
 
     pub fn exit_current(&mut self) -> Result<(), Error> {
+        #[cfg(feature = "synchronization")]
+        if self.current().is_some_and(|id| !self.can_exit(id)) {
+            return Err(Error::InvalidState);
+        }
         self.request(Action::Exit)
     }
 
@@ -201,6 +220,20 @@ impl<T, const N: usize> Scheduler<T, N> {
     }
 
     pub fn wake(&mut self, id: TaskId) -> Result<(), Error> {
+        #[cfg(feature = "synchronization")]
+        if self
+            .sync
+            .waits
+            .get(id.slot)
+            .is_some_and(|wait| wait.is_some())
+        {
+            self.get(id)?;
+            return Err(Error::InvalidState);
+        }
+        self.wake_task(id)
+    }
+
+    fn wake_task(&mut self, id: TaskId) -> Result<(), Error> {
         if self.current() == Some(id) && matches!(self.action, Action::Block(_)) {
             self.metadata[id.slot].remaining = QUANTUM;
             self.action = Action::Keep;
@@ -220,6 +253,8 @@ impl<T, const N: usize> Scheduler<T, N> {
     }
 
     pub fn tick(&mut self, now: u32) {
+        #[cfg(feature = "synchronization")]
+        self.expire_sync(now);
         for slot in 0..N {
             if let Some(Wait::Until(deadline)) = self.metadata[slot].wait
                 && reached(now, deadline)
@@ -296,6 +331,10 @@ impl<T, const N: usize> Scheduler<T, N> {
             if last != queue.tail || (last != NONE) != (self.ready & (1 << priority) != 0) {
                 return false;
             }
+        }
+        #[cfg(feature = "synchronization")]
+        if !self.sync_consistent() {
+            return false;
         }
         self.table.slots.iter().enumerate().all(|(slot, entry)| {
             let state = entry.task.as_ref().map(Task::state);
