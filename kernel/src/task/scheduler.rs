@@ -3,6 +3,8 @@
 
 #[cfg(feature = "synchronization")]
 pub mod sync;
+#[cfg(feature = "ipc-timers")]
+pub mod timer;
 
 use super::{Error, State, Table, Task, TaskId};
 

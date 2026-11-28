@@ -211,6 +211,12 @@ fn report(serial: &mut Option<board::usart::Usart1>, test: &str, details: &str) 
 }
 
 #[cfg(feature = "m4")]
+#[cfg(feature = "m7-test-wrap")]
+pub(crate) fn seed_wrap() {
+    assert!(!interrupt::interrupts_enabled());
+    CLOCK.set_test_ticks(u32::MAX - 2);
+}
+
 pub(crate) fn ticks() -> u32 {
     CLOCK.ticks()
 }

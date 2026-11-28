@@ -8,7 +8,10 @@ use core::{
     sync::atomic::{AtomicBool, Ordering::Relaxed},
 };
 
+#[cfg(not(feature = "m7"))]
 const LIMIT: usize = 64;
+#[cfg(feature = "m7")]
+const LIMIT: usize = 32;
 const LABELS: &[&str] = &[
     "select",
     "PendSV-software",
@@ -41,6 +44,38 @@ const LABELS: &[&str] = &[
     "EventSet",
     #[cfg(feature = "m6")]
     "EventIrq",
+    #[cfg(feature = "m7")]
+    "QueueSend",
+    #[cfg(feature = "m7")]
+    "QueueReceive",
+    #[cfg(feature = "m7")]
+    "QueueFull",
+    #[cfg(feature = "m7")]
+    "QueueEmpty",
+    #[cfg(feature = "m7")]
+    "QueueHandoff",
+    #[cfg(feature = "m7")]
+    "QueueBlock",
+    #[cfg(feature = "m7")]
+    "QueueTimeout",
+    #[cfg(feature = "m7")]
+    "QueueCancel",
+    #[cfg(feature = "m7")]
+    "QueueIrq",
+    #[cfg(feature = "m7")]
+    "TimerStart",
+    #[cfg(feature = "m7")]
+    "TimerStop",
+    #[cfg(feature = "m7")]
+    "TimerRestart",
+    #[cfg(feature = "m7")]
+    "TimerExpire",
+    #[cfg(feature = "m7")]
+    "TimerExpireMultiple",
+    #[cfg(feature = "m7")]
+    "TimerWake",
+    #[cfg(feature = "m7")]
+    "CallbackLatency",
 ];
 const KINDS: usize = LABELS.len();
 
@@ -78,6 +113,38 @@ pub enum Kind {
     EventSet,
     #[cfg(feature = "m6")]
     EventIrq,
+    #[cfg(feature = "m7")]
+    QueueSend,
+    #[cfg(feature = "m7")]
+    QueueReceive,
+    #[cfg(feature = "m7")]
+    QueueFull,
+    #[cfg(feature = "m7")]
+    QueueEmpty,
+    #[cfg(feature = "m7")]
+    QueueHandoff,
+    #[cfg(feature = "m7")]
+    QueueBlock,
+    #[cfg(feature = "m7")]
+    QueueTimeout,
+    #[cfg(feature = "m7")]
+    QueueCancel,
+    #[cfg(feature = "m7")]
+    QueueIrq,
+    #[cfg(feature = "m7")]
+    TimerStart,
+    #[cfg(feature = "m7")]
+    TimerStop,
+    #[cfg(feature = "m7")]
+    TimerRestart,
+    #[cfg(feature = "m7")]
+    TimerExpire,
+    #[cfg(feature = "m7")]
+    TimerExpireMultiple,
+    #[cfg(feature = "m7")]
+    TimerWake,
+    #[cfg(feature = "m7")]
+    CallbackLatency,
 }
 
 #[derive(Clone, Copy)]
@@ -152,7 +219,13 @@ fn add(kind: Kind, elapsed: u32) {
 pub fn freeze_and_report(mut output: Option<&mut impl Write>) {
     interrupt::critical_section(|| ENABLED.store(false, Relaxed));
     timing::disable();
-    let milestone = if cfg!(feature = "m6") { "M6" } else { "M5" };
+    let milestone = if cfg!(feature = "m7") {
+        "M7"
+    } else if cfg!(feature = "m6") {
+        "M6"
+    } else {
+        "M5"
+    };
     for (index, label) in LABELS.iter().enumerate() {
         // SAFETY: The only writer is now disabled. Work on a local copy.
         let mut sample = unsafe { (*BUFFER.0.get())[index] };
@@ -162,7 +235,7 @@ pub fn freeze_and_report(mut output: Option<&mut impl Write>) {
         {
             let _ = writeln!(
                 output,
-                "[M6 PERF] transaction observed-max={}\r",
+                "[{milestone} PERF] transaction observed-max={}\r",
                 sample.max_observed
             );
         }
@@ -202,3 +275,21 @@ pub fn freeze_and_report(mut output: Option<&mut impl Write>) {
 
 #[unsafe(no_mangle)]
 static mut M5_PERF: [[u32; 7]; KINDS] = [[0; 7]; KINDS];
+
+#[cfg(feature = "m7")]
+pub fn m7_complete() -> bool {
+    // SAFETY: This runs on the sole reporting task after freeze.
+    let report = &raw const M5_PERF;
+    let summaries = unsafe { &*report };
+    summaries[Kind::QueueSend as usize..]
+        .iter()
+        .all(|row| row[6] != 0)
+        && [
+            Kind::PendSv,
+            Kind::Tick,
+            Kind::Transaction,
+            Kind::CounterRead,
+        ]
+        .iter()
+        .all(|kind| summaries[*kind as usize][6] != 0)
+}
