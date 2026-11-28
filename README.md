@@ -25,6 +25,8 @@ M3 adds fixed-size memory pools, an optional TLSF heap and MSP stack diagnostics
 
 M4 adds cooperative task contexts with independent static stacks, SVC startup, and PendSV switching. Build with `cargo m4-build` (TLSF) or `cargo m4-no-heap-build`. Local checks and board acceptance passed. See the [M4 hardware record](docs/validation/M4-hardware-2026-11-28.md).
 
+M5 adds fixed-priority preemption, five-tick round robin, blocking and interrupt-driven Idle. Build the validation image with `cargo m5-build` (TLSF) or `cargo m5-no-heap-build`. See the [scheduler overview](docs/scheduler/OVERVIEW.md) and the [hardware procedure](docs/validation/M5-hardware-template.md). Board acceptance is tracked in [Progress](docs/PROGRESS.md).
+
 ## Documentation
 - [Roadmap](docs/ROADMAP.md)
 - [Progress](docs/PROGRESS.md)

@@ -82,3 +82,12 @@ stacks without a heap. The corresponding run aliases overwrite Flash.
 The [M4 procedure](validation/M4-hardware-template.md) lists board approvals,
 isolated clock/allocator profiles, verified downloads, UART and standalone
 reset checks. See the [design](task/OVERVIEW.md) and [implementation plan](task/PLAN.md).
+
+## M5 validation firmware
+
+Use `cargo m5-build` for TLSF or `cargo m5-no-heap-build` for the
+heap-free image. The corresponding run aliases overwrite Flash and
+require operator approval. Use an isolated target directory and add
+`confirmed-usart1`, `confirmed-hse-8mhz` or `m5-test-wrap` as needed.
+See the [board procedure](validation/M5-hardware-template.md) for the
+profile commands and output.

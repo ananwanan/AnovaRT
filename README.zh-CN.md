@@ -25,6 +25,8 @@ M3 增加固定块内存池、可选 TLSF 堆和 MSP 栈诊断。使用 `cargo m
 
 M4 增加带独立静态栈的协作式任务上下文、SVC 首任务启动和 PendSV 切换。使用 `cargo m4-build` 构建 TLSF 版，或用 `cargo m4-no-heap-build` 构建无堆版。本地验证和真机验收均已通过。详见 [M4 真机验收记录](docs/validation/M4-hardware-2026-11-28.md)。
 
+M5 增加固定优先级抢占、五 Tick 同优先级轮转、阻塞和中断驱动的 Idle。使用 `cargo m5-build` 构建 TLSF 验证固件，或使用 `cargo m5-no-heap-build` 构建无堆版。详见[调度器概览](docs/scheduler/OVERVIEW.md)和[真机流程](docs/validation/M5-hardware-template.md)。真机验收状态见[进度追踪](docs/PROGRESS.md)。
+
 ## 项目文档
 以下开发文档统一使用英语：
 - [开发路线图](docs/ROADMAP.md)

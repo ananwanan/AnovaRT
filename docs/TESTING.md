@@ -166,3 +166,13 @@ validates vectors, sections, memory bounds, allocator symbols and critical
 Thumb exception instructions. The [board procedure](validation/M4-hardware-template.md)
 covers execution, the deterministic register fixture, one million handoffs,
 DWT, invalid PSP, both clocks and both allocator configurations.
+
+## M5 scheduling verification
+
+The portable tests exercise fixed priority, FIFO, quantum expiry,
+block/wake races, wrap and slot reuse. A seeded 100,000-operation test
+checks queue and task consistency after every operation. Use
+`python scripts/check_m5_elf.py <elf> [--heap-bytes 12288]` to verify
+the linker layout and the exception bridge. Run the [M5 board
+procedure](validation/M5-hardware-template.md) for the one-million-switch
+stress run, DWT sampling and physical reset, standalone and cold boot.

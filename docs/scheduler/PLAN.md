@@ -1,6 +1,6 @@
 # M5 real-time scheduling plan
 
-M4 is accepted on the Elite ME V6. Its static stack loans, generational task IDs and Cortex-M3 exception bridge are the foundation. M5 is in progress on the STM32F103ZET6 track.
+M4 is accepted on the Elite ME V6. Its static stack loans, generational task IDs and Cortex-M3 exception bridge are the foundation. M5 is implemented on the STM32F103ZET6 track and awaits board acceptance.
 
 | Stage | Scope and acceptance | Local verification | Board verification |
 |---|---|---|---|

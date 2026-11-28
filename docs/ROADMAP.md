@@ -9,7 +9,7 @@ An independent Rust-first embedded real-time kernel, initially implemented only 
 | M2 | Interrupts and exceptions | M1 | Cortex-M3 vectors and fault snapshots, NVIC preemption and interrupt masks, SVC/PendSV return, and a 1 ms SysTick timebase. Verify interrupt behavior, terminal diagnostics and independent timing at both clock rates on hardware. See [M2 hardware acceptance](validation/M2-hardware-template.md). |
 | M3 | Memory management | M2 | Fixed-size pools, optional self-developed TLSF, MSP watermark and memory statistics. Verify alignment, exhaustion, reclamation, fragmented stress workloads, timing and reset on the STM32. See [M3 hardware acceptance](validation/M3-hardware-template.md). |
 | M4 | Task context | M3 | Bounded TCBs, static task stacks, SVC bootstrap, PendSV, cooperative exit and reclamation. Verify register preservation, stack integrity, stress and DWT cycles. See [M4 hardware acceptance](validation/M4-hardware-template.md). |
-| M5 | Real-time scheduling | M4 | Fixed-priority preemption, equal-priority round robin, blocking and waking; measure latency. |
+| M5 | Real-time scheduling | M4 | Fixed-priority preemption, five-tick round robin, timed and IRQ waking, and persistent Idle. Verify the million-switch workload and measure latency on both clocks. See the [M5 plan](scheduler/PLAN.md). |
 | M6 | Synchronization | M5 | Mutexes, semaphores and events; test contention, timeouts and priority inversion. |
 | M7 | IPC and timers | M6 | Bounded queues and software timers; test full queues, cancellation and tick wraparound. |
 | M8 | Device model | M7 | Registration, capability interfaces and lifecycle; test resource conflicts. |

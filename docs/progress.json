@@ -120,9 +120,16 @@
       "depends_on": [
         "M4"
       ],
-      "status": "in_progress",
+      "status": "implemented",
       "acceptance": "Fixed-priority preemption, equal-priority round robin, blocking and waking; measure latency.",
-      "evidence": []
+      "evidence": [
+        {
+          "commit": "184702ec329260f2e03f430ddc9cde381964b130",
+          "environment": "Windows 11 x86_64, Rust 1.100.0, thumbv7m-none-eabi local checks",
+          "result": "pass",
+          "artifact": "docs/validation/M5-local-2026-11-28.md"
+        }
+      ]
     },
     {
       "id": "M6",

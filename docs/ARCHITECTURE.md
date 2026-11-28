@@ -73,3 +73,13 @@ The portable kernel owns the bounded task table and exclusive task-stack
 loans. Cortex-M3 owns the initial exception image and the SVC/PendSV
 assembly. The board supplies linker bounds and the validation firmware owns
 the cooperative selection and lifecycle integration. See the [M4 design](task/OVERVIEW.md).
+
+## M5 real-time scheduler
+
+The portable scheduler adds 31 ready FIFOs, a priority bitmap and an
+eight-slot deadline scan to M4's generational task table. Its Thread and
+ISR adapters serialize updates with PRIMASK. SysTick owns a delivered-tick
+clock and requests PendSV after scheduling updates. PendSV commits PSP
+and logical dispatch state before unmasking configurable interrupts.
+Idle has an independent PSP and may sleep until an interrupt makes
+work runnable. See the [scheduler policy and API](scheduler/OVERVIEW.md).

@@ -99,10 +99,11 @@ invariants allow reaping from a later task or idle. Interrupt mask state and
 system exception priorities belong to the runtime and are shared globally.
 There is no per-task FPU or interrupt-mask state.
 
+
 ## M5 integration
 
-Keep the frame ABI, bounds checks, deferred reclamation and low-priority
-PendSV entry. Replace the bounded slot scan with M5's policy only after M4
-board acceptance. Keep IRQ wake and ready-queue rules explicit. M4 has no
-blocking, timeout, priority or periodic preemption. Optional dynamic task
-stacks are deferred. The TLSF build still exercises the M3 allocator on boot.
+The M4 profile retains this cooperative and terminal-Idle behavior.
+M5 shares the frame ABI, static stack guards and deferred reclamation.
+The M5 profile adds preemption, blocking, wake deadlines and persistent
+Idle. See the [scheduler overview](../scheduler/OVERVIEW.md) for the new
+state transitions and interrupt rules.
