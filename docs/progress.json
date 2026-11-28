@@ -143,9 +143,22 @@
       "depends_on": [
         "M5"
       ],
-      "status": "planned",
+      "status": "done",
       "acceptance": "Mutexes, semaphores and events; test contention, timeouts and priority inversion.",
-      "evidence": []
+      "evidence": [
+        {
+          "commit": "377268324acfd09982ef28c487da12ead9f2c5ac",
+          "environment": "Windows x86_64, Rust 1.100.0, thumbv7m-none-eabi; host, builds, Clippy and ELF only",
+          "result": "pass",
+          "artifact": "docs/validation/M6-local-2026-11-29.md"
+        },
+        {
+          "commit": "403ef1a8fcf343d50de911991969c5eba5768c45",
+          "environment": "Elite ME V6 / STM32F103ZET6; maintainer-supplied HSI No Heap UART and maintainer confirmation of the remaining hardware checklist; commit is the repository reference, flashed ELFs unidentified",
+          "result": "pass",
+          "artifact": "docs/validation/M6-hardware-2026-11-29.md"
+        }
+      ]
     },
     {
       "id": "M7",

@@ -83,3 +83,13 @@ clock and requests PendSV after scheduling updates. PendSV commits PSP
 and logical dispatch state before unmasking configurable interrupts.
 Idle has an independent PSP and may sleep until an interrupt makes
 work runnable. See the [scheduler policy and API](scheduler/OVERVIEW.md).
+
+## M6 synchronization
+
+The scheduler owns a fixed synchronization registry, one resident wait
+slot per task and a FIFO of pending slot indices. A transaction can
+register a pending block or directly grant a resource, cancel a wait
+or expire a delivered-Tick deadline. Mutex donation updates the M5
+effective ready priority. The Cortex-M runtime serializes notification,
+expiry and dispatch with its PRIMASK transaction and PendSV bridge.
+See the [synchronization design](sync/OVERVIEW.md).

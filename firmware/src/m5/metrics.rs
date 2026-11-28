@@ -9,7 +9,40 @@ use core::{
 };
 
 const LIMIT: usize = 64;
-const KINDS: usize = 7;
+const LABELS: &[&str] = &[
+    "select",
+    "PendSV-software",
+    "ready",
+    "IRQ-wake",
+    "SysTick",
+    "transaction",
+    "idle-dispatch",
+    #[cfg(feature = "m6")]
+    "MutexLock",
+    #[cfg(feature = "m6")]
+    "CounterRead",
+    #[cfg(feature = "m6")]
+    "MutexHandoff",
+    #[cfg(feature = "m6")]
+    "MutexBlock",
+    #[cfg(feature = "m6")]
+    "MutexUnlock",
+    #[cfg(feature = "m6")]
+    "SyncBlock",
+    #[cfg(feature = "m6")]
+    "SemaphoreTake",
+    #[cfg(feature = "m6")]
+    "SemaphoreGive",
+    #[cfg(feature = "m6")]
+    "SemaphoreIrq",
+    #[cfg(feature = "m6")]
+    "EventWait",
+    #[cfg(feature = "m6")]
+    "EventSet",
+    #[cfg(feature = "m6")]
+    "EventIrq",
+];
+const KINDS: usize = LABELS.len();
 
 #[repr(usize)]
 #[derive(Clone, Copy)]
@@ -21,21 +54,53 @@ pub enum Kind {
     Tick,
     Transaction,
     Idle,
+    #[cfg(feature = "m6")]
+    MutexLock,
+    #[cfg(feature = "m6")]
+    CounterRead,
+    #[cfg(feature = "m6")]
+    MutexHandoff,
+    #[cfg(feature = "m6")]
+    MutexBlock,
+    #[cfg(feature = "m6")]
+    MutexUnlock,
+    #[cfg(feature = "m6")]
+    SyncBlock,
+    #[cfg(feature = "m6")]
+    SemaphoreTake,
+    #[cfg(feature = "m6")]
+    SemaphoreGive,
+    #[cfg(feature = "m6")]
+    SemaphoreIrq,
+    #[cfg(feature = "m6")]
+    EventWait,
+    #[cfg(feature = "m6")]
+    EventSet,
+    #[cfg(feature = "m6")]
+    EventIrq,
 }
 
 #[derive(Clone, Copy)]
 struct Samples {
     values: [u32; LIMIT],
     len: usize,
+    #[cfg(feature = "m6")]
+    max_observed: u32,
 }
 
 impl Samples {
     const EMPTY: Self = Self {
         values: [0; LIMIT],
         len: 0,
+        #[cfg(feature = "m6")]
+        max_observed: 0,
     };
 
     fn push(&mut self, value: u32) {
+        #[cfg(feature = "m6")]
+        {
+            self.max_observed = self.max_observed.max(value);
+        }
         if self.len < LIMIT {
             self.values[self.len] = value;
             self.len += 1;
@@ -87,24 +152,24 @@ fn add(kind: Kind, elapsed: u32) {
 pub fn freeze_and_report(mut output: Option<&mut impl Write>) {
     interrupt::critical_section(|| ENABLED.store(false, Relaxed));
     timing::disable();
-    for (index, label) in [
-        "select",
-        "PendSV-software",
-        "ready",
-        "IRQ-wake",
-        "SysTick",
-        "transaction",
-        "idle-dispatch",
-    ]
-    .into_iter()
-    .enumerate()
-    {
+    let milestone = if cfg!(feature = "m6") { "M6" } else { "M5" };
+    for (index, label) in LABELS.iter().enumerate() {
         // SAFETY: The only writer is now disabled. Work on a local copy.
         let mut sample = unsafe { (*BUFFER.0.get())[index] };
+        #[cfg(feature = "m6")]
+        if *label == "transaction"
+            && let Some(output) = output.as_mut()
+        {
+            let _ = writeln!(
+                output,
+                "[M6 PERF] transaction observed-max={}\r",
+                sample.max_observed
+            );
+        }
         let values = &mut sample.values[..sample.len];
         if values.is_empty() {
             if let Some(output) = output.as_mut() {
-                let _ = writeln!(output, "[M5 PERF] {label} n=0\r");
+                let _ = writeln!(output, "[{milestone} PERF] {label} n=0\r");
             }
             continue;
         }
@@ -129,7 +194,7 @@ pub fn freeze_and_report(mut output: Option<&mut impl Write>) {
         if let Some(output) = output.as_mut() {
             let _ = writeln!(
                 output,
-                "[M5 PERF] {label} min={min} max={max} mean={mean} p50={p50} p95={p95} p99={p99} n={n}\r"
+                "[{milestone} PERF] {label} min={min} max={max} mean={mean} p50={p50} p95={p95} p99={p99} n={n}\r"
             );
         }
     }

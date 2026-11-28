@@ -176,3 +176,15 @@ checks queue and task consistency after every operation. Use
 the linker layout and the exception bridge. Run the [M5 board
 procedure](validation/M5-hardware-template.md) for the one-million-switch
 stress run, DWT sampling and physical reset, standalone and cold boot.
+
+## M6 synchronization verification
+
+Run the existing Host suite and
+`cargo test --workspace --locked --features anova-kernel/synchronization`.
+The feature suite adds deterministic synchronization races, ordered
+handoffs, transitive donation and a 100,000-operation fixed-seed
+reference test. Run `scripts/check_m6_elf.py` on each Cortex-M image
+with the corresponding heap argument. Complete the
+[M6 board procedure](validation/M6-hardware-template.md) for the
+clock/allocator matrix, one million direct handoffs, DWT, SWD and
+standalone observations.

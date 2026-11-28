@@ -251,3 +251,8 @@ pub fn request_in_handler() {
 pub fn test_with_systick(serial: &mut Option<Usart1>, ticks: impl Fn() -> u32) {
     performance::run_unmasked(&mut BoardLog(serial.as_mut()), ticks);
 }
+
+#[cfg(all(feature = "m6", feature = "heap-tlsf"))]
+pub(crate) fn heap_stats() -> anova_kernel::memory::tlsf::HeapStats {
+    global::with(|heap| heap.stats()).expect("initialized heap")
+}

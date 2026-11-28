@@ -4,13 +4,11 @@
 use super::metrics::{self, Kind};
 use crate::{m2, task_context::Context};
 use anova_cortex_m::{context, interrupt, nvic};
+#[cfg(not(feature = "m6"))]
+use anova_kernel::task::scheduler::Wait;
 use anova_kernel::{
     memory::stack::StackStats,
-    task::{
-        Error as TaskError, State, TaskId,
-        scheduler::{Scheduler, Wait},
-        stack::Stack,
-    },
+    task::{Error as TaskError, State, TaskId, scheduler::Scheduler, stack::Stack},
 };
 use core::{
     cell::UnsafeCell,
@@ -22,6 +20,7 @@ const CAPACITY: usize = 8;
 #[derive(Debug, PartialEq, Eq)]
 pub enum Error {
     Caller,
+    #[cfg(not(feature = "m6"))]
     NotStarted,
     Started,
     InvalidStack,
@@ -69,6 +68,9 @@ pub static SWITCHES: AtomicU32 = AtomicU32::new(0);
 pub static IDLE_ENTRIES: AtomicU32 = AtomicU32::new(0);
 pub const SCHEDULER_BYTES: usize = size_of::<Scheduler<Context, CAPACITY>>();
 pub const TCB_BYTES: usize = size_of::<anova_kernel::task::Task<Context>>();
+
+#[cfg(feature = "m6")]
+pub const SYNC_LAYOUT: [usize; 3] = Scheduler::<Context, CAPACITY>::sync_layout();
 
 fn locked<R>(f: impl FnOnce(&mut Runtime) -> R) -> R {
     debug_assert!(!interrupt::interrupts_enabled());
@@ -214,10 +216,12 @@ pub fn sleep_ticks(ticks: u32) -> Result<(), Error> {
     Ok(update(|rt| rt.tasks.sleep_current(m2::ticks(), ticks))?)
 }
 
+#[cfg(not(feature = "m6"))]
 pub fn sleep_ms(ms: u32) -> Result<(), Error> {
     sleep_ticks(ms)
 }
 
+#[cfg(not(feature = "m6"))]
 pub fn block_current() -> Result<(), Error> {
     block_if(|| true).map(|_| ())
 }
@@ -226,6 +230,7 @@ pub fn block_current() -> Result<(), Error> {
 /// publish the wait before restoring the mask. M6 may check synchronization
 /// state here using the same PRIMASK discipline. A notifier must update that
 /// state before waking the task. Recheck the predicate after resuming.
+#[cfg(not(feature = "m6"))]
 pub fn block_if(should_wait: impl FnOnce() -> bool) -> Result<bool, Error> {
     check_unmasked()?;
     interrupt::critical_section(|| {
@@ -245,6 +250,7 @@ pub fn wake(id: TaskId) -> Result<(), Error> {
     Ok(update(|rt| rt.tasks.wake(id))?)
 }
 
+#[cfg(not(feature = "m6"))]
 pub fn wake_from_isr(id: TaskId) -> Result<(), Error> {
     // Only ordinary configurable external IRQs may use this API.
     if interrupt::exception_number() < 16 {
@@ -355,6 +361,10 @@ extern "C" fn m4_select(psp: usize) -> usize {
 }
 
 extern "C" fn exit() -> ! {
+    #[cfg(feature = "m6")]
+    if sync::check_exit().is_err() {
+        panic!("M6 task exited with mutex ownership or unconsumed synchronization result");
+    }
     if check_unmasked()
         .and_then(|()| update(|rt| rt.tasks.exit_current()).map_err(Into::into))
         .is_err()
@@ -379,3 +389,7 @@ extern "C" fn idle(_: u32) {
         });
     }
 }
+
+#[cfg(feature = "m6")]
+#[path = "../m6/sync.rs"]
+pub mod sync;

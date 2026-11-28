@@ -14,7 +14,7 @@ States: planned, in_progress, blocked, implemented (awaiting acceptance), done. 
 | M3 | Memory management | done |
 | M4 | Task context | done |
 | M5 | Real-time scheduling | done |
-| M6 | Synchronization | planned |
+| M6 | Synchronization | done |
 | M7 | IPC and timers | planned |
 | M8 | Device model | planned |
 | M9 | Basic peripherals | planned |
@@ -32,13 +32,13 @@ States: planned, in_progress, blocked, implemented (awaiting acceptance), done. 
 | M21 | Loadable applications | planned |
 | M22 | Platform portability | planned |
 
-M3.1–M3.6 passed [local validation](validation/M3-local-2026-11-28.md). The first confirmed-HSE image passed SWD Verify and reached M2 startup output. The maintainer subsequently reported normal running after the startup fix. The maintainer also provided HSI DWT measurements and successful M3 boot checks. The maintainer confirmed all remaining hardware checks passed. See the [M3 hardware acceptance record](validation/M3-startup-retest-2026-11-28.md#hardware-acceptance). See the [M3 hardware procedure](validation/M3-hardware-template.md).
+M3.1鈥揗3.6 passed [local validation](validation/M3-local-2026-11-28.md). The first confirmed-HSE image passed SWD Verify and reached M2 startup output. The maintainer subsequently reported normal running after the startup fix. The maintainer also provided HSI DWT measurements and successful M3 boot checks. The maintainer confirmed all remaining hardware checks passed. See the [M3 hardware acceptance record](validation/M3-startup-retest-2026-11-28.md#hardware-acceptance). See the [M3 hardware procedure](validation/M3-hardware-template.md).
 
 Platform scope: all 23 tracked milestones concern the active STM32F103ZET6 track; M22 is a portability design review, not a port. Raspberry Pi 4B and other boards are deferred outside the active milestone count; no implementation, builds, emulator or hardware tests are planned for them in the current phase. See [platform matrix](boards/README.md).
 
 M0 evidence is recorded in the [local build and ELF validation](validation/M0-local-2026-11-28.md) and the [maintainer-reported hardware acceptance](validation/M0-2026-11-28.md).
 
-M1 passed local verification and maintainer-reported hardware acceptance. [Local validation](validation/M1-local-2026-11-28.md) · [Hardware acceptance](validation/M1-2026-11-28.md)
+M1 passed local verification and maintainer-reported hardware acceptance. [Local validation](validation/M1-local-2026-11-28.md) 路 [Hardware acceptance](validation/M1-2026-11-28.md)
 
 M2 passed [local validation](validation/M2-local-2026-11-28.md) and [maintainer-reported hardware acceptance](validation/M2-2026-11-28.md).
 
@@ -47,3 +47,10 @@ M4 substage evidence is in the [local validation record](validation/M4-local-202
 The [M4 board record](validation/M4-hardware-2026-11-28.md) includes stress, DWT, SWD reset and maintainer-confirmed standalone checks.
 
 M5 passed [local verification](validation/M5-local-2026-11-28.md) and [maintainer-reported board acceptance](validation/M5-hardware-2026-11-28.md), including all four clock/heap combinations, forced Tick wrap, physical RESET and standalone cold boot.
+
+M6 passed [local verification](validation/M6-local-2026-11-29.md) and
+the maintainer supplied a passing HSI No Heap UART run and confirmed
+the remaining board acceptance checks. See the
+[hardware record](validation/M6-hardware-2026-11-29.md), the
+[synchronization plan](sync/PLAN.md) and
+[M6 hardware procedure](validation/M6-hardware-template.md).

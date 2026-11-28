@@ -94,3 +94,11 @@ On the Elite ME V6 with confirmed 8 MHz HSE and USART1 wiring, use
 `cargo m5-board-run`. Run aliases overwrite Flash and require operator
 approval. For the clock, heap and Tick-wrap acceptance matrix, see the
 [board procedure](validation/M5-hardware-template.md).
+
+## M6 validation firmware
+
+Build HSI without UART with `cargo m6-build` or
+`cargo m6-no-heap-build`. The M6 feature selects the synchronization
+workload on the shared scheduler runtime. For USART1 capture, use the
+HSI console aliases or the HSE board aliases in the
+[M6 hardware procedure](validation/M6-hardware-template.md).

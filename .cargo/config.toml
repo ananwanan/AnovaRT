@@ -1,4 +1,19 @@
 [alias]
+m6-build = "build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m6,heap-tlsf --target-dir target/m6"
+m6-run = "run --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m6,heap-tlsf --target-dir target/m6"
+m6-no-heap-build = "build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m6 --target-dir target/m6-no-heap"
+m6-no-heap-run = "run --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m6 --target-dir target/m6-no-heap"
+m6-board-build = "build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m6,heap-tlsf,confirmed-hse-8mhz,confirmed-usart1 --target-dir target/m6-board"
+m6-board-run = "run --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m6,heap-tlsf,confirmed-hse-8mhz,confirmed-usart1 --target-dir target/m6-board"
+m6-board-no-heap-build = "build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m6,confirmed-hse-8mhz,confirmed-usart1 --target-dir target/m6-board-no-heap"
+m6-board-no-heap-run = "run --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m6,confirmed-hse-8mhz,confirmed-usart1 --target-dir target/m6-board-no-heap"
+m6-hsi-console-build = "build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m6,heap-tlsf,confirmed-usart1 --target-dir target/m6-hsi-console"
+m6-hsi-console-run = "run --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m6,heap-tlsf,confirmed-usart1 --target-dir target/m6-hsi-console"
+m6-hsi-console-no-heap-build = "build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m6,confirmed-usart1 --target-dir target/m6-hsi-console-no-heap"
+m6-hsi-console-no-heap-run = "run --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m6,confirmed-usart1 --target-dir target/m6-hsi-console-no-heap"
+m6-wrap-build = "build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m6-test-wrap,confirmed-usart1 --target-dir target/m6-wrap"
+m6-wrap-run = "run --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m6-test-wrap,confirmed-usart1 --target-dir target/m6-wrap"
+
 m0-build = "build --locked --release --target thumbv7m-none-eabi -p anova-firmware"
 m0-run = "run --locked --release --target thumbv7m-none-eabi -p anova-firmware"
 
