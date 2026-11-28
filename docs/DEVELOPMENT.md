@@ -86,8 +86,11 @@ reset checks. See the [design](task/OVERVIEW.md) and [implementation plan](task/
 ## M5 validation firmware
 
 Use `cargo m5-build` for TLSF or `cargo m5-no-heap-build` for the
-heap-free image. The corresponding run aliases overwrite Flash and
-require operator approval. Use an isolated target directory and add
-`confirmed-usart1`, `confirmed-hse-8mhz` or `m5-test-wrap` as needed.
-See the [board procedure](validation/M5-hardware-template.md) for the
-profile commands and output.
+heap-free image. Both default profiles use HSI and leave USART1 disabled.
+
+On the Elite ME V6 with confirmed 8 MHz HSE and USART1 wiring, use
+`cargo m5-board-build` to build the HSE/PLL and TLSF profile with a
+115200 8N1 console. Open the UART monitor before running
+`cargo m5-board-run`. Run aliases overwrite Flash and require operator
+approval. For the clock, heap and Tick-wrap acceptance matrix, see the
+[board procedure](validation/M5-hardware-template.md).

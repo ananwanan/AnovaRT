@@ -42,6 +42,9 @@ m5-run = "run --locked --release --target thumbv7m-none-eabi -p anova-firmware -
 m5-no-heap-build = "build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m5 --target-dir target/m5-no-heap"
 m5-no-heap-run = "run --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m5 --target-dir target/m5-no-heap"
 
+m5-board-build = "build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m5,heap-tlsf,confirmed-hse-8mhz,confirmed-usart1 --target-dir target/m5-board"
+m5-board-run = "run --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m5,heap-tlsf,confirmed-hse-8mhz,confirmed-usart1 --target-dir target/m5-board"
+
 [target.thumbv7m-none-eabi]
 runner = [
     "probe-rs",
