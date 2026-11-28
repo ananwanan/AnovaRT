@@ -65,7 +65,13 @@ fn main() {
 
 #[cfg(all(target_os = "none", feature = "m4", not(feature = "m5")))]
 mod m4;
-#[cfg(all(target_os = "none", feature = "m5"))]
+#[cfg(all(target_os = "none", feature = "m5", not(feature = "m6")))]
 mod m5;
+#[cfg(all(target_os = "none", feature = "m5", not(feature = "m6")))]
+use m5 as scheduled;
+#[cfg(all(target_os = "none", feature = "m6"))]
+mod m6;
+#[cfg(all(target_os = "none", feature = "m6"))]
+use m6 as scheduled;
 #[cfg(all(target_os = "none", feature = "m4"))]
 mod task_context;

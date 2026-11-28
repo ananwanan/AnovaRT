@@ -350,7 +350,7 @@ fn seeded_mixed_operations_against_reference() {
             1 => {
                 assert_eq!(
                     scheduler.unlock_sync(mutex),
-                    if held { Ok(()) } else { Err(Error::NotOwner) },
+                    if held { Ok(None) } else { Err(Error::NotOwner) },
                     "{:?}",
                     message()
                 );
@@ -444,4 +444,38 @@ fn seeded_mixed_operations_against_reference() {
             message()
         );
     }
+}
+
+#[test]
+fn donating_to_a_blocked_owner_changes_semaphore_selection() {
+    let mut scheduler = Scheduler::<(), 3>::new();
+    let lock = scheduler.register_sync(Config::Mutex).unwrap();
+    let sem = scheduler
+        .register_sync(Config::Semaphore { initial: 0, max: 1 })
+        .unwrap();
+
+    let other = scheduler.create("first semaphore waiter", 5, ()).unwrap();
+    scheduler.dispatch();
+    pending(&mut scheduler, sem, Request::Take, Timeout::Forever, 0);
+    scheduler.dispatch();
+
+    let owner = scheduler.create("owner", 20, ()).unwrap();
+    scheduler.dispatch();
+    acquire(&mut scheduler, lock);
+    pending(&mut scheduler, sem, Request::Take, Timeout::Forever, 0);
+    scheduler.dispatch();
+
+    let high = scheduler.create("donor", 1, ()).unwrap();
+    scheduler.dispatch();
+    pending(&mut scheduler, lock, Request::Lock, Timeout::Forever, 0);
+    scheduler.dispatch();
+    scheduler.give_sync(sem).unwrap();
+    assert_eq!(scheduler.dispatch(), Some(owner));
+    assert_eq!(scheduler.finish_sync(owner), Ok(0));
+    assert_eq!(scheduler.priority(owner), Ok(1));
+    scheduler.unlock_sync(lock).unwrap();
+    assert_eq!(scheduler.dispatch(), Some(high));
+    assert_eq!(scheduler.finish_sync(high), Ok(0));
+    assert_eq!(scheduler.get(other).unwrap().state(), State::Blocked);
+    assert!(scheduler.consistent());
 }

@@ -152,6 +152,15 @@ impl<const N: usize> StateData<N> {
 }
 
 impl<T, const N: usize> Scheduler<T, N> {
+    /// Sizes of a waiter slot, ordered FIFO and registry entry in bytes.
+    pub const fn sync_layout() -> [usize; 3] {
+        [
+            size_of::<Option<Pending>>() + size_of::<Option<Result<u32, Error>>>(),
+            size_of::<[u8; N]>() + size_of::<usize>(),
+            size_of::<Entry>(),
+        ]
+    }
+
     /// Register a permanently resident synchronization object.
     pub fn register_sync(&mut self, config: Config) -> Result<Object, Error> {
         let entry = match config {
@@ -188,6 +197,10 @@ impl<T, const N: usize> Scheduler<T, N> {
         } else {
             Err(Error::OwnerExited)
         }
+    }
+
+    pub(super) fn has_sync_result(&self, task: TaskId) -> bool {
+        self.sync.results[task.slot].is_some()
     }
 
     pub(super) fn can_exit(&self, task: TaskId) -> bool {
@@ -348,8 +361,8 @@ impl<T, const N: usize> Scheduler<T, N> {
         }
     }
 
-    /// Unlock as the current owner and directly transfer ownership if queued.
-    pub fn unlock_sync(&mut self, object: Object) -> Result<(), Error> {
+    /// Unlock as the current owner, returning the new owner after a handoff.
+    pub fn unlock_sync(&mut self, object: Object) -> Result<Option<TaskId>, Error> {
         let task = self.current().ok_or(Error::InvalidContext)?;
         if !matches!(self.sync.objects[usize::from(object.0)], Entry::Mutex(_)) {
             return Err(Error::InvalidArgument);
@@ -363,7 +376,7 @@ impl<T, const N: usize> Scheduler<T, N> {
             self.complete(wait, Ok(0));
             self.recompute_priorities();
         }
-        Ok(())
+        Ok(next.map(|wait| wait.task))
     }
 
     /// Grant one permit or increment the available count.

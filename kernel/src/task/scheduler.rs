@@ -212,7 +212,12 @@ impl<T, const N: usize> Scheduler<T, N> {
     }
 
     fn request(&mut self, action: Action) -> Result<(), Error> {
-        if self.current().is_none() || !matches!(self.action, Action::Keep | Action::Rotate) {
+        let current = self.current();
+        #[cfg(feature = "synchronization")]
+        if current.is_some_and(|task| self.has_sync_result(task)) {
+            return Err(Error::InvalidState);
+        }
+        if current.is_none() || !matches!(self.action, Action::Keep | Action::Rotate) {
             return Err(Error::InvalidState);
         }
         self.action = action;

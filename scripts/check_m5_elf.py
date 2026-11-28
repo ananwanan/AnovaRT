@@ -10,6 +10,19 @@ from check_m3_elf import check
 from check_m4_elf import instructions, ordered
 
 
+def check_switch(dump):
+    """Verify the initial and scheduled PSP commits under PRIMASK."""
+    ordered(instructions(dump, "m4_svc"), [
+        r"cpsid i", r"bl [^<]+<m4_first>", r"msr psp, r0", r"msr msp, r1",
+        r"cpsie i", r"bx lr",
+    ])
+    ordered(instructions(dump, "m4_pendsv"), [
+        r"cpsid i", r"mrs r0, psp", r"bl [^<]+<m4_select>", r"stmdb r1!",
+        r"ldm\.w r0!", r"msr psp, r0", r"stmdb r1!", r"ldm\.w r0!",
+        r"msr psp, r0", r"dsb", r"cpsie i", r"bx lr",
+    ])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("elf", type=Path)
@@ -25,15 +38,7 @@ def main():
         args.objdump, "-d", "--disassemble-symbols=m4_svc,m4_pendsv,m4_probe_registers",
         str(args.elf)
     ], text=True)
-    ordered(instructions(dump, "m4_svc"), [
-        r"cpsid i", r"bl [^<]+<m4_first>", r"msr psp, r0", r"msr msp, r1",
-        r"cpsie i", r"bx lr",
-    ])
-    ordered(instructions(dump, "m4_pendsv"), [
-        r"cpsid i", r"mrs r0, psp", r"bl [^<]+<m4_select>", r"stmdb r1!",
-        r"ldm\.w r0!", r"msr psp, r0", r"stmdb r1!", r"ldm\.w r0!",
-        r"msr psp, r0", r"dsb", r"cpsie i", r"bx lr",
-    ])
+    check_switch(dump)
     ordered(instructions(dump, "m4_probe_registers"), [
         r"cpsid i", r"bl [^<]+<m5_probe_rotate>", r"sub sp, #0x4", r"str r3, \[r2\]",
         r"cpsie i", r"mrs r0, apsr",

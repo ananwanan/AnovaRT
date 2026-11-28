@@ -51,6 +51,12 @@ mod hardware {
         });
     }
 
+    /// Pend one SysTick exception without changing the running counter.
+    pub fn pend() {
+        reg::write(0xe000_ed04, 1 << 26);
+        interrupt::synchronize();
+    }
+
     /// Reading CTRL consumes COUNTFLAG. Tick accounting uses exception delivery.
     pub fn is_running() -> bool {
         reg::read(CTRL) & 1 != 0
@@ -58,7 +64,7 @@ mod hardware {
 }
 
 #[cfg(target_os = "none")]
-pub use hardware::{is_running, start, stop};
+pub use hardware::{is_running, pend, start, stop};
 
 #[cfg(test)]
 mod tests {

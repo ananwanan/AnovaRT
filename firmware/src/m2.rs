@@ -56,6 +56,8 @@ const _: () = assert!(
 
 static CLOCK: Timebase = Timebase::new(if WRAP_TEST {
     u32::MAX - 500
+} else if cfg!(feature = "m6-test-wrap") {
+    u32::MAX - 1
 } else if cfg!(feature = "m5-test-wrap") {
     u32::MAX - 3
 } else {
@@ -150,7 +152,7 @@ pub fn run(led: board::Led) -> ! {
     }
 
     #[cfg(feature = "m5")]
-    crate::m5::run(led, serial, init.clocks.hclk_hz, _memory);
+    crate::scheduled::run(led, serial, init.clocks.hclk_hz, _memory);
     #[cfg(all(feature = "m4", not(feature = "m5")))]
     crate::m4::run(led, serial, init.clocks.hclk_hz);
     #[cfg(not(feature = "m4"))]
@@ -215,10 +217,10 @@ pub(crate) fn ticks() -> u32 {
 
 extern "C" fn systick_entry() {
     #[cfg(feature = "m5")]
-    let start = crate::m5::metrics::stamp();
+    let start = crate::scheduled::metrics::stamp();
     CLOCK.tick();
     #[cfg(feature = "m5")]
-    crate::m5::runtime::tick(CLOCK.ticks(), start);
+    crate::scheduled::runtime::tick(CLOCK.ticks(), start);
 }
 
 extern "C" fn svc_entry() {
