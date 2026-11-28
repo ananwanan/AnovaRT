@@ -13,6 +13,7 @@ pub struct TaskId {
 pub enum State {
     Ready,
     Running,
+    Blocked,
     Terminated,
 }
 
@@ -150,6 +151,7 @@ impl<T, const N: usize> Table<T, N> {
     }
 }
 
+pub mod scheduler;
 pub mod stack;
 
 #[cfg(test)]
