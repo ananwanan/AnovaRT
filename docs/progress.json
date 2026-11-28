@@ -166,7 +166,7 @@
       "depends_on": [
         "M6"
       ],
-      "status": "planned",
+      "status": "in_progress",
       "acceptance": "Bounded queues and software timers; test full queues, cancellation and tick wraparound.",
       "evidence": []
     },
