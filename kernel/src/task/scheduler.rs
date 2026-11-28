@@ -251,10 +251,8 @@ impl<T, const N: usize> Scheduler<T, N> {
     /// Commit on the handler stack. None denotes Idle. The caller saves
     /// the physical outgoing frame before returning to any task.
     pub fn dispatch(&mut self) -> Option<TaskId> {
-        let action = core::mem::replace(&mut self.action, Action::Keep);
-        self.action = action;
         let switch = self.needs_dispatch();
-        self.action = Action::Keep;
+        let action = core::mem::replace(&mut self.action, Action::Keep);
         if !switch {
             return self.current();
         }

@@ -63,5 +63,9 @@ fn main() {
     eprintln!("Build the firmware for thumbv7m-none-eabi with cargo m0-build.");
 }
 
-#[cfg(all(target_os = "none", feature = "m4"))]
+#[cfg(all(target_os = "none", feature = "m4", not(feature = "m5")))]
 mod m4;
+#[cfg(all(target_os = "none", feature = "m5"))]
+mod m5;
+#[cfg(all(target_os = "none", feature = "m4"))]
+mod task_context;

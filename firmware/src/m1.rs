@@ -77,6 +77,7 @@ pub(crate) fn initialize(
     (init, serial)
 }
 
+#[cfg(not(feature = "m5"))]
 pub(crate) fn echo(serial: &mut Option<Usart1>) {
     if let Some(uart) = serial.as_mut() {
         match uart.receive() {

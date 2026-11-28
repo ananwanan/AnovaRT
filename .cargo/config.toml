@@ -37,6 +37,11 @@ m4-run = "run --locked --release --target thumbv7m-none-eabi -p anova-firmware -
 m4-no-heap-build = "build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m4 --target-dir target/m4-no-heap"
 m4-no-heap-run = "run --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m4 --target-dir target/m4-no-heap"
 
+m5-build = "build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m5,heap-tlsf --target-dir target/m5"
+m5-run = "run --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m5,heap-tlsf --target-dir target/m5"
+m5-no-heap-build = "build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m5 --target-dir target/m5-no-heap"
+m5-no-heap-run = "run --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m5 --target-dir target/m5-no-heap"
+
 [target.thumbv7m-none-eabi]
 runner = [
     "probe-rs",

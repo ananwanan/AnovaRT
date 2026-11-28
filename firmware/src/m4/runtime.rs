@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Single-core M4 task runtime. ISRs may never call its Thread APIs.
 
+use crate::task_context::Context;
 use anova_cortex_m::{context, interrupt, nvic};
 use anova_kernel::task::{Error as TableError, State, Table, TaskId, stack::Stack};
 use core::{
@@ -17,40 +18,6 @@ pub enum Error {
     Started,
     InvalidStack,
     Table(TableError),
-}
-
-struct Context {
-    stack: Stack,
-    sp: usize,
-    _entry: context::Entry,
-    _argument: u32,
-}
-
-impl Context {
-    fn new(stack: Stack, entry: context::Entry, argument: u32) -> Self {
-        let sp = stack.top() - context::FRAME_BYTES;
-        // SAFETY: Stack construction guarantees alignment and room for the
-        // basic frame. The exclusive loan has never been used for execution.
-        unsafe { context::write_initial(stack.pointer(sp), entry, exit, argument) };
-        Self {
-            stack,
-            sp,
-            _entry: entry,
-            _argument: argument,
-        }
-    }
-
-    fn valid(&self, sp: usize) -> bool {
-        if !self.stack.fits(sp, context::FRAME_BYTES) || !self.stack.canary_intact() {
-            return false;
-        }
-        // SAFETY: The checked frame is either built by new or stacked by
-        // hardware on exception entry. Only the hardware words are read.
-        let bytes = unsafe {
-            context::frame_bytes(self.stack.pointer(sp), anova_board::memory::code_range())
-        };
-        bytes.is_some_and(|size| self.stack.fits(sp, size))
-    }
 }
 
 #[derive(PartialEq, Eq)]
@@ -118,7 +85,7 @@ pub fn create_static(
         return Err((error, storage));
     }
     let stack = Stack::new(storage).map_err(|storage| (Error::InvalidStack, storage))?;
-    let candidate = Context::new(stack, entry, argument);
+    let candidate = Context::new(stack, entry, exit, argument);
     with(|rt| {
         if rt.boot == Boot::Parked {
             return Err((TableError::InvalidState, candidate));
@@ -187,7 +154,7 @@ pub fn start(
     }
     let stack = Stack::new(storage).map_err(|storage| (Error::InvalidStack, storage))?;
     with(|rt| {
-        rt.idle = Some(Context::new(stack, idle, 0));
+        rt.idle = Some(Context::new(stack, idle, exit, 0));
         rt.boot = Boot::Armed;
     });
     // SAFETY: One-shot armed bootstrap, verified masks and Thread/MSP.

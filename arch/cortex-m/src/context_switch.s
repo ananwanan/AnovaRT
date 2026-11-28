@@ -18,6 +18,9 @@
 .global m4_svc
 .thumb_func
 m4_svc:
+.if {m5}
+    cpsid i
+.endif
     /* SAFETY: Only bootstrap from privileged Thread/MSP. Rust runs on the
        aligned MSP and returns a checked, nonzero saved context. */
     ldr r0, ={thread_msp}
@@ -40,6 +43,10 @@ m4_svc:
 .global m4_pendsv
 .thumb_func
 m4_pendsv:
+.if {m5}
+    /* PendSV can enter only with PRIMASK clear. Hold it through PSP commit. */
+    cpsid i
+.endif
     stamp 4
     ldr r0, ={thread_psp}
     cmp lr, r0
@@ -70,13 +77,21 @@ m4_pendsv:
     ldr r1, [r2]
     str r3, [r12, #16]
     str r1, [r12, #20]
+.if {m5}
+    b 2f
+.else
     bx lr
+.endif
 1:
     stmdb r1!, {{r4-r11}}
     ldmia r0!, {{r4-r11}}
     msr psp, r0
     isb
 2:
+.if {m5}
+    dsb
+    cpsie i
+.endif
     bx lr
 
 m4_bad_return:

@@ -10,7 +10,8 @@ pub struct Sample {
 /// Sample the active descending MSP using a stackless scan.
 ///
 /// # Safety
-/// Call in privileged Thread Mode on MSP with configurable interrupts masked.
+/// Call in privileged Thread Mode with configurable interrupts masked.
+/// MSP may be active or parked while Thread Mode uses PSP.
 /// The supplied bounds must identify the live, reset-initialized MSP region.
 /// NMI and HardFault must be terminal.
 pub unsafe fn sample(bottom: usize, top: usize, pattern: u32, canary: u32) -> Sample {

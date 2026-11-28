@@ -98,3 +98,15 @@ pub fn with_priority_ceiling<R>(priority: Priority, f: impl FnOnce() -> R) -> R 
     let _restore = Restore::<true>(saved);
     f()
 }
+
+/// Wait while PRIMASK is set. An enabled configurable exception becoming
+/// pending can end WFI even while its dispatch is masked by PRIMASK.
+///
+/// # Safety
+/// Call in privileged Thread Mode with PRIMASK set, BASEPRI and FAULTMASK
+/// clear, and a configured wake source. The caller must restore PRIMASK.
+#[cfg(feature = "m5")]
+pub unsafe fn wait_masked() {
+    // SAFETY: The caller verifies the wake configuration and mask contract.
+    unsafe { asm!("dsb", "wfi", options(nostack, preserves_flags)) };
+}

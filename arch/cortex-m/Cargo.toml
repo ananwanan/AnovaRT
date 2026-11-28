@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [features]
+m5 = ["m4"]
 m2 = []
 m3 = ["m2"]
 m4 = ["m3"]

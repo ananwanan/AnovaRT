@@ -54,7 +54,13 @@ const _: () = assert!(
     "select only one M2 validation profile or inherited M1 test"
 );
 
-static CLOCK: Timebase = Timebase::new(if WRAP_TEST { u32::MAX - 500 } else { 0 });
+static CLOCK: Timebase = Timebase::new(if WRAP_TEST {
+    u32::MAX - 500
+} else if cfg!(feature = "m5-test-wrap") {
+    u32::MAX - 3
+} else {
+    0
+});
 static SVC_SEEN: AtomicU32 = AtomicU32::new(0);
 static PENDSV_SEEN: AtomicU32 = AtomicU32::new(0);
 static TRACE: AtomicU32 = AtomicU32::new(0);
@@ -143,7 +149,9 @@ pub fn run(led: board::Led) -> ! {
         unsafe { asm!("udf #0", options(noreturn, nostack)) };
     }
 
-    #[cfg(feature = "m4")]
+    #[cfg(feature = "m5")]
+    crate::m5::run(led, serial, init.clocks.hclk_hz, _memory);
+    #[cfg(all(feature = "m4", not(feature = "m5")))]
     crate::m4::run(led, serial, init.clocks.hclk_hz);
     #[cfg(not(feature = "m4"))]
     ticker(led, serial, init.clocks.hclk_hz)
@@ -206,7 +214,11 @@ pub(crate) fn ticks() -> u32 {
 }
 
 extern "C" fn systick_entry() {
+    #[cfg(feature = "m5")]
+    let start = crate::m5::metrics::stamp();
     CLOCK.tick();
+    #[cfg(feature = "m5")]
+    crate::m5::runtime::tick(CLOCK.ticks(), start);
 }
 
 extern "C" fn svc_entry() {

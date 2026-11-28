@@ -78,6 +78,7 @@ mod tests {
 #[cfg(all(target_os = "none", feature = "m4"))]
 core::arch::global_asm!(
     include_str!("context_switch.s"),
+    m5 = const cfg!(feature = "m5") as u8,
     thread_msp = const THREAD_MSP,
     thread_psp = const THREAD_PSP,
 );
@@ -133,6 +134,15 @@ pub mod timing {
         crate::interrupt::critical_section(|| {
             // SAFETY: The handler is excluded and this is the aligned flag.
             unsafe { (&raw mut m4_cycle_trace).cast::<u32>().write_volatile(1) };
+        });
+    }
+
+    /// Disable assembly timestamp writes after a validation run.
+    #[cfg(feature = "m5")]
+    pub fn disable() {
+        crate::interrupt::critical_section(|| {
+            // SAFETY: The handler is excluded and this is the aligned flag.
+            unsafe { (&raw mut m4_cycle_trace).cast::<u32>().write_volatile(0) };
         });
     }
 

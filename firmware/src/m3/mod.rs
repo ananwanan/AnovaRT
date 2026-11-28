@@ -138,13 +138,13 @@ fn pool_check(pool: &mut MemoryPool<'_>, count: usize) {
     assert_eq!(pool.stats().peak_used, count);
 }
 
-fn measure_stack(regions: &memory::Regions) -> StackStats {
+pub(crate) fn measure_stack(regions: &memory::Regions) -> StackStats {
     let bottom = regions.main_stack.start;
     let top = regions.main_stack.end;
     let region = StackRegion::new(bottom, top).expect("MSP bounds");
     let sample = anova_cortex_m::interrupt::critical_section(|| {
-        // SAFETY: Reset initialized MSP. Thread Mode uses MSP, configurable
-        // interrupts are masked, and non-maskable handlers are terminal.
+        // SAFETY: Reset initialized MSP. Thread Mode owns MSP or runs on PSP;
+        // configurable interrupts are masked, and non-maskable handlers are terminal.
         unsafe { anova_cortex_m::stack::sample(bottom, top, stack::PATTERN, stack::CANARY) }
     });
     region.summarize(sample.sp, sample.first_used, sample.canary_intact)

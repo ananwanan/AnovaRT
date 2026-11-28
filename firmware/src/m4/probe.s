@@ -12,6 +12,13 @@ m4_probe_registers:
     push {r4-r11, r12, lr}
     sub sp, #40
     str r0, [sp, #36]
+.ifdef M5_REGISTER_PROBE
+    /* Arm rotation without letting PendSV consume it before the fixture
+       installs the register values. This entry requires clear PRIMASK. */
+    cpsid i
+    bl m5_probe_rotate
+    ldr r0, [sp, #36]
+.endif
     mov r4, r0
     adds r5, r4, #1
     adds r6, r4, #2
@@ -29,6 +36,9 @@ m4_probe_registers:
     sub sp, #4
     cmp r0, r0
     str r3, [r2]
+.ifdef M5_REGISTER_PROBE
+    cpsie i
+.endif
     dsb
     isb
     add sp, #4
