@@ -213,6 +213,9 @@ extern "C" fn produce(producer: u32) {
             signals.ack[producer as usize]
                 .take(Timeout::Forever)
                 .unwrap();
+            if sequence < 16 * 32 {
+                metrics::pendsv_sample();
+            }
         }
     }
 }
@@ -362,7 +365,9 @@ extern "C" fn controller(_: u32) {
     reclaim(sender);
 
     stage(&mut uart, 3, "QUEUE TIMEOUT/CANCEL");
+    runtime::watch(runtime::current_task().unwrap().unwrap());
     assert_eq!(queue.receive(Timeout::Ticks(2)), Err(Error::Timeout));
+    runtime::record_arrival();
     let cancelled = spawn(0, 1, receive_cancelled, 0);
     assert_ne!(sender, cancelled);
     assert_eq!(m7::cancel(sender), Err(Error::InvalidTask));

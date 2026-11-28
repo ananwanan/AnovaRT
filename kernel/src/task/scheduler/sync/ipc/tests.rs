@@ -317,8 +317,7 @@ fn mixed_reference_at_least_100000_operations() {
                 assert_eq!(
                     timers.claim().map(|claim| {
                         let due = claim.scheduled_at();
-                        claim.run();
-                        timers.finish(claim).unwrap();
+                        timers.finish(claim.run()).unwrap();
                         due
                     }),
                     timer_pending.take().map(|due| due as u32),
@@ -335,6 +334,12 @@ fn mixed_reference_at_least_100000_operations() {
             _ => {}
         }
         assert!(s.consistent(), "{diagnostic:?}");
+        let ring = &s.sync.ipc.rings[s.ring_index(q).unwrap()];
+        for (offset, expected) in fifo.iter().enumerate() {
+            let cell = usize::from(ring.start)
+                + (usize::from(ring.head) + offset) % usize::from(ring.status.capacity);
+            assert_eq!(&s.sync.ipc.data[cell], expected, "{diagnostic:?}");
+        }
         assert_eq!(
             usize::from(s.queue_status(q).unwrap().len),
             fifo.len(),

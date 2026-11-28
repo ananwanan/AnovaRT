@@ -75,10 +75,14 @@ impl Claim {
         self.scheduled_at
     }
 
-    pub fn run(&self) {
+    pub fn run(self) -> Completed {
         (self.callback)(self.id);
+        Completed(self.id)
     }
 }
+
+/// Receipt for a callback that ran to completion.
+pub struct Completed(TimerId);
 
 pub struct Tick {
     pub ready: bool,
@@ -267,8 +271,8 @@ impl Manager {
         None
     }
 
-    pub fn finish(&mut self, claim: Claim) -> Result<(), Error> {
-        let timer = self.timer_mut(claim.id)?;
+    pub fn finish(&mut self, completed: Completed) -> Result<(), Error> {
+        let timer = self.timer_mut(completed.0)?;
         if !timer.executing {
             return Err(Error::InvalidHandle);
         }

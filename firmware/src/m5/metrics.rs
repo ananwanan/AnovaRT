@@ -291,5 +291,8 @@ pub fn m7_complete() -> bool {
             Kind::CounterRead,
         ]
         .iter()
-        .all(|kind| summaries[*kind as usize][6] != 0)
+        .all(|kind| {
+            let row = summaries[*kind as usize];
+            row[6] != 0 && (matches!(kind, Kind::CounterRead) || row[1] != 0)
+        })
 }

@@ -197,18 +197,25 @@ pub(super) fn tick(rt: &mut Runtime, now: u32) {
     }
 }
 
-pub fn install_service(storage: &'static mut [u32]) -> Result<(), super::Error> {
-    check_unmasked()?;
-    let stack = Stack::new(storage).map_err(|_| super::Error::InvalidStack)?;
+pub fn install_service(
+    storage: &'static mut [u32],
+) -> Result<(), (super::Error, &'static mut [u32])> {
+    if let Err(error) = check_unmasked() {
+        return Err((error, storage));
+    }
+    if with(|rt| rt.boot != Boot::Fresh || rt.timers.task.is_some()) {
+        return Err((super::Error::Started, storage));
+    }
+    let stack = Stack::new(storage).map_err(|storage| (super::Error::InvalidStack, storage))?;
     let ctx = Context::new(stack, service, super::exit, 0);
     update(|rt| {
-        if rt.boot != Boot::Fresh || rt.timers.task.is_some() {
-            return Err(super::Error::Started);
-        }
         let id = rt
             .tasks
             .create("timer service", 0, ctx)
-            .map_err(|(error, _)| error)?;
+            .map_err(|(error, ctx)| {
+                // SAFETY: Creation failed before the context was published.
+                (error.into(), unsafe { ctx.stack.into_storage() })
+            })?;
         rt.timers.task = Some(id);
         Ok(())
     })
@@ -230,9 +237,9 @@ extern "C" fn service(_: u32) {
         if let Some(claim) = claim {
             metrics::record(Kind::TimerWake, wake_at);
             metrics::record(Kind::CallbackLatency, expired_at);
-            claim.run();
+            let completed = claim.run();
             update(|rt| {
-                rt.timers.manager.finish(claim).unwrap();
+                rt.timers.manager.finish(completed).unwrap();
                 rt.tasks.sleep_current(m2::ticks(), 1).unwrap();
             });
         }

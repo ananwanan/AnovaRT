@@ -84,16 +84,16 @@ fn periodic_phase_coalescing_and_callback_stop_restart() {
     assert!(!manager.tick(38).ready);
     manager.stop(id).unwrap();
     assert_eq!(manager.state(id), Ok(State::Executing));
-    pending.run();
+    let completed = pending.run();
     manager.restart(id, 38).unwrap();
-    manager.finish(pending).unwrap();
+    manager.finish(completed).unwrap();
     assert_eq!(COUNT.load(Relaxed), 1);
     assert!(manager.claim().is_none());
     assert!(!manager.tick(41).ready);
     assert!(manager.tick(42).ready);
     let next = manager.claim().unwrap();
     assert_eq!(next.scheduled_at(), 42);
-    manager.finish(next).unwrap();
+    manager.finish(next.run()).unwrap();
 }
 
 #[test]
@@ -116,7 +116,7 @@ fn simultaneous_expiration_rotates_past_a_frequent_timer() {
         let claim = manager.claim().unwrap();
         assert_eq!(claim.id(), id);
         assert_eq!(claim.scheduled_at(), 1);
-        manager.finish(claim).unwrap();
+        manager.finish(claim.run()).unwrap();
         manager.tick(index as u32 + 2);
     }
     let next = manager.claim().unwrap();
@@ -144,8 +144,7 @@ fn service_check_and_wake_share_the_scheduler_transaction() {
         assert_eq!(s.dispatch(), Some(service));
         let claim = manager.claim().unwrap();
         assert_eq!(claim.id(), id);
-        claim.run();
-        manager.finish(claim).unwrap();
+        manager.finish(claim.run()).unwrap();
         assert!(manager.claim().is_none());
         assert!(s.consistent());
     }
