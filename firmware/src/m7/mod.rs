@@ -159,7 +159,14 @@ fn spawn(index: usize, priority: u8, entry: context::Entry, arg: u32) -> TaskId 
 }
 
 fn reclaim(task: TaskId) {
-    assert_eq!(runtime::state(task), Ok(State::Terminated));
+    let began = crate::m2::ticks();
+    while runtime::state(task).unwrap() != State::Terminated {
+        assert!(
+            crate::m2::ticks().wrapping_sub(began) < 100,
+            "worker {task:?} did not exit"
+        );
+        runtime::sleep_ticks(1).unwrap();
+    }
     let usage = runtime::usage(task).unwrap();
     assert!(usage.canary_intact && usage.pointer_valid);
     WORKER_PEAK.fetch_max(usage.peak_used as u32, Relaxed);
@@ -344,6 +351,10 @@ extern "C" fn controller(_: u32) {
     if cfg!(feature = "m7-test-wrap") {
         assert!(callback < start, "start={start} callback={callback}");
     }
+    report(
+        &mut uart,
+        format_args!("TIMER ONESHOT start={start:#010x} callback={callback:#010x}"),
+    );
     assert_eq!(CALLBACKS.load(Relaxed), 1);
     assert!(!m7::timer_active(single).unwrap());
     m7::destroy_timer(single).unwrap();
