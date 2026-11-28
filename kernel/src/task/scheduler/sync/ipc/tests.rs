@@ -202,7 +202,9 @@ fn mixed_reference_at_least_100000_operations() {
     let mut wait = None::<(WaitFor, u64)>;
     let mut result = None;
     s.dispatch();
-    for step in 0..100_000u32 {
+    let mut operations = 0;
+    for step in 0..150_000u32 {
+        operations += 1;
         rng ^= rng << 13;
         rng ^= rng >> 17;
         rng ^= rng << 5;
@@ -250,6 +252,8 @@ fn mixed_reference_at_least_100000_operations() {
                         Ok(Begin::Pending(task))
                     );
                     wait = Some((WaitFor::Receive, clock + 2));
+                } else {
+                    operations -= 1;
                 }
             }
             5 => {
@@ -331,7 +335,7 @@ fn mixed_reference_at_least_100000_operations() {
                 timer_pending = None;
                 timer_due = None;
             }
-            _ => {}
+            _ => operations -= 1,
         }
         assert!(s.consistent(), "{diagnostic:?}");
         let ring = &s.sync.ipc.rings[s.ring_index(q).unwrap()];
@@ -367,4 +371,5 @@ fn mixed_reference_at_least_100000_operations() {
             );
         }
     }
+    assert!(operations >= 100_000, "only {operations} mixed operations");
 }

@@ -7,7 +7,7 @@ use crate::{
     scheduled::metrics::{self, Kind},
     task_context::Context,
 };
-use anova_cortex_m::interrupt;
+use anova_cortex_m::{interrupt, nvic::is_external_exception};
 use anova_kernel::task::TaskId;
 use anova_kernel::task::scheduler::{Wait, sync::ipc, timer};
 use anova_kernel::task::stack::Stack;
@@ -51,7 +51,7 @@ impl Queue {
     }
 
     pub fn try_send_from_isr(self, message: Message) -> Result<(), Error> {
-        if interrupt::exception_number() < 16 {
+        if !is_external_exception(interrupt::exception_number()) {
             return Err(Error::InvalidContext);
         }
         update(|rt| {
