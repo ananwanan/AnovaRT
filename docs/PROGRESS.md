@@ -14,7 +14,7 @@ States: planned, in_progress, blocked, implemented (awaiting acceptance), done. 
 | M3 | Memory management | done |
 | M4 | Task context | done |
 | M5 | Real-time scheduling | done |
-| M6 | Synchronization | implemented |
+| M6 | Synchronization | done |
 | M7 | IPC and timers | planned |
 | M8 | Device model | planned |
 | M9 | Basic peripherals | planned |
@@ -49,6 +49,8 @@ The [M4 board record](validation/M4-hardware-2026-11-28.md) includes stress, DWT
 M5 passed [local verification](validation/M5-local-2026-11-28.md) and [maintainer-reported board acceptance](validation/M5-hardware-2026-11-28.md), including all four clock/heap combinations, forced Tick wrap, physical RESET and standalone cold boot.
 
 M6 passed [local verification](validation/M6-local-2026-11-29.md) and
-awaits approved Flash programming and board acceptance. See the
+the maintainer supplied a passing HSI No Heap UART run and confirmed
+the remaining board acceptance checks. See the
+[hardware record](validation/M6-hardware-2026-11-29.md), the
 [synchronization plan](sync/PLAN.md) and
 [M6 hardware procedure](validation/M6-hardware-template.md).
