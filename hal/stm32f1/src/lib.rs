@@ -16,3 +16,6 @@ pub mod usart;
 core::arch::global_asm!(include_str!("vectors.s"));
 
 pub mod irq;
+
+#[cfg(any(target_os = "none", test))]
+pub mod exti;
