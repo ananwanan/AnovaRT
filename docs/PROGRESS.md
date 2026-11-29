@@ -58,5 +58,6 @@ the remaining board acceptance checks. See the
 M7 IPC and software timers passed [local verification](validation/M7-local-2026-11-29.md).
 The [four HSI and HSE/PLL board runs with and without TLSF](validation/M7-hardware-2026-11-29.md)
 each passed with one million verified messages, DWT measurements and stack watermarks.
-Forced Tick wrap and the remaining [hardware checklist](validation/M7-hardware-template.md) are pending. See the [IPC plan](ipc/PLAN.md)
+The forced Tick wrap run also passed. The reliability and detached-operation
+checks in the [hardware checklist](validation/M7-hardware-template.md) are pending. See the [IPC plan](ipc/PLAN.md)
 and [timer plan](timer/PLAN.md) for the staged implementation.

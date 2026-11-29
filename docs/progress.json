@@ -198,6 +198,12 @@
           "environment": "Elite ME V6 / STM32F103ZET6, HSI 8 MHz, TLSF; maintainer ELF hash, SWD program/Verify and UART transcript",
           "result": "pass",
           "artifact": "docs/validation/M7-hardware-2026-11-29.md"
+        },
+        {
+          "commit": "43e3a15b02c8967977063af5aaf6f56f99be6c66",
+          "environment": "Elite ME V6 / STM32F103ZET6, HSI 8 MHz, No Heap, forced Tick wrap; maintainer UART transcript; commit is the repository reference and the exact flashed ELF is unidentified",
+          "result": "pass",
+          "artifact": "docs/validation/M7-hardware-2026-11-29.md"
         }
       ]
     },
