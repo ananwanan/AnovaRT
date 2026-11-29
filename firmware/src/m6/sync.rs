@@ -114,6 +114,9 @@ fn wait(
     object: impl FnOnce(&mut super::Runtime) -> Result<Object, Error>,
 ) -> Result<u32, Error> {
     check_unmasked().map_err(|_| Error::InvalidContext)?;
+    #[cfg(feature = "m7")]
+    super::m7::check_wait(matches!(timeout, Timeout::NoWait | Timeout::Ticks(0)))
+        .map_err(|_| Error::InvalidContext)?;
     let started = update(|rt| {
         if rt.boot != Boot::Running || rt.tasks.current().is_none() {
             return Err(Error::InvalidContext);

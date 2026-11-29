@@ -102,3 +102,13 @@ Build HSI without UART with `cargo m6-build` or
 workload on the shared scheduler runtime. For USART1 capture, use the
 HSI console aliases or the HSE board aliases in the
 [M6 hardware procedure](validation/M6-hardware-template.md).
+
+## M7 IPC and timer images
+
+`cargo m7-build` selects TLSF and `cargo m7-no-heap-build` selects
+No Heap. Use `m7-hsi-console` and `m7-board` for UART-enabled 8 MHz
+and 72 MHz builds, with the optional `-no-heap` before `-build` or
+`-run`. Use `cargo m7-wrap-build` for the forced-wrap HSI console image.
+Every profile uses a dedicated target directory. `-run` programs Flash
+with the existing SWD runner and requires operator approval. Follow the
+[M7 hardware procedure](validation/M7-hardware-template.md).

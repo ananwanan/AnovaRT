@@ -1,0 +1,576 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Board acceptance workload for IPC and software timers.
+
+#[path = "../m5/metrics.rs"]
+pub(crate) mod metrics;
+#[path = "../m5/runtime.rs"]
+pub(crate) mod runtime;
+
+use anova_board::{Led, irq, memory, usart::Usart1};
+use anova_cortex_m::{context, cycles::CycleCounter, interrupt, nvic::Priority, systick};
+use anova_kernel::{
+    memory::pool::MemoryPool,
+    task::{State, TaskId, stack::StackStorage},
+};
+use core::{
+    fmt::Write,
+    sync::atomic::{AtomicU32, Ordering::Relaxed},
+};
+use runtime::{
+    m7::{self, Error, Message, Mode, Queue, Timeout, TimerId},
+    sync::{EventFlags, Mutex, Semaphore},
+};
+
+const IRQ: irq::Irq = irq::DMA1_CHANNEL2;
+const MESSAGES: u32 = 500_000;
+const END: Message = [0xff; 32];
+static MIX_MUTEX: Mutex<u32> = Mutex::new(0);
+static RECEIVED: AtomicU32 = AtomicU32::new(0);
+static CALLBACKS: AtomicU32 = AtomicU32::new(0);
+static LAST_CALLBACK: AtomicU32 = AtomicU32::new(0);
+static CONTROLLER_PEAK: AtomicU32 = AtomicU32::new(0);
+static mut CONTROLLER_ID: Option<TaskId> = None;
+static WORKER_PEAK: AtomicU32 = AtomicU32::new(0);
+static EPOCH: [AtomicU32; 2] = [const { AtomicU32::new(0) }; 2];
+static BITS: [AtomicU32; 2] = [const { AtomicU32::new(0) }; 2];
+#[unsafe(export_name = "M7_CONTROLLER_STACK")]
+static mut CONTROLLER: StackStorage<768> = StackStorage([0; 768]);
+#[unsafe(export_name = "M7_IDLE_STACK")]
+static mut IDLE: StackStorage<128> = StackStorage([0; 128]);
+#[unsafe(export_name = "M7_SERVICE_STACK")]
+static mut SERVICE: StackStorage<256> = StackStorage([0; 256]);
+#[unsafe(export_name = "M7_WORKERS_STACK")]
+static mut WORKERS: [StackStorage<256>; 4] = [const { StackStorage([0; 256]) }; 4];
+
+#[derive(Clone, Copy)]
+struct Signals {
+    queue: Queue,
+    stress: Queue,
+    ack: [Semaphore; 2],
+    event: EventFlags,
+}
+
+struct Setup {
+    led: Led,
+    uart: Option<Usart1>,
+    hclk: u32,
+    pool: MemoryPool<'static>,
+}
+
+static mut SIGNALS: Option<Signals> = None;
+static mut SETUP: Option<Setup> = None;
+
+fn signals() -> Signals {
+    // SAFETY: Boot publishes once before starting the scheduler or IRQ.
+    unsafe { (&raw const SIGNALS).read().unwrap() }
+}
+
+pub fn run(led: Led, mut uart: Option<Usart1>, hclk: u32, pool: MemoryPool<'static>) -> ! {
+    report(&mut uart, "START");
+    let counter = CycleCounter::probe();
+    if let Some(counter) = &counter {
+        metrics::enable(counter);
+        metrics::record(metrics::Kind::CounterRead, metrics::stamp());
+    }
+    report(
+        &mut uart,
+        format_args!(
+            "CLOCK {hclk} Hz HEAP={} DWT={} WRAP={}",
+            if cfg!(feature = "heap-tlsf") {
+                "TLSF"
+            } else {
+                "none"
+            },
+            counter.is_some(),
+            cfg!(feature = "m7-test-wrap")
+        ),
+    );
+    let signals = Signals {
+        queue: Queue::new(1).unwrap(),
+        stress: Queue::new(16).unwrap(),
+        ack: [Semaphore::new(0, 1).unwrap(), Semaphore::new(0, 1).unwrap()],
+        event: EventFlags::new().unwrap(),
+    };
+    // SAFETY: Boot publishes state once and lends disjoint static stacks.
+    unsafe {
+        (&raw mut SIGNALS).write(Some(signals));
+        (&raw mut SETUP).write(Some(Setup {
+            led,
+            uart,
+            hclk,
+            pool,
+        }));
+        let service = &raw mut SERVICE;
+        m7::install_service(&mut (*service).0).unwrap();
+        let controller_stack = &raw mut CONTROLLER;
+        let id = runtime::create_static(
+            "M7 controller",
+            2,
+            &mut (*controller_stack).0,
+            controller,
+            0,
+        )
+        .unwrap();
+        (&raw mut CONTROLLER_ID).write(Some(id));
+    }
+    IRQ.clear_pending();
+    IRQ.set_priority(Priority::new(3).unwrap());
+    IRQ.enable();
+    // SAFETY: The single boot path lends Idle's dedicated stack once.
+    let idle = &raw mut IDLE;
+    runtime::start(unsafe { &mut (*idle).0 }).unwrap();
+    anova_cortex_m::halt()
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn m4_irq() {
+    assert!(IRQ.is_active());
+    let queue = signals().queue;
+    assert_eq!(queue.receive(Timeout::NoWait), Err(Error::InvalidContext));
+    assert_eq!(
+        queue.send([0; 32], Timeout::Forever),
+        Err(Error::InvalidContext)
+    );
+    let start = metrics::stamp();
+    queue.try_send_from_isr([7; 32]).unwrap();
+    metrics::record(metrics::Kind::Irq, start);
+    queue.try_send_from_isr([8; 32]).unwrap();
+    assert_eq!(queue.try_send_from_isr([9; 32]), Err(Error::Full));
+    signals().ack[0].give_from_isr().unwrap();
+    signals().event.set_from_isr(2).unwrap();
+}
+
+fn report(uart: &mut Option<Usart1>, value: impl core::fmt::Display) {
+    if let Some(uart) = uart {
+        let _ = writeln!(uart, "[M7] {value}\r");
+    }
+}
+
+fn stage(uart: &mut Option<Usart1>, number: u32, name: &str) {
+    M7_STATUS.store(number, Relaxed);
+    report(uart, format_args!("stage={number} {name}"));
+}
+
+fn spawn(index: usize, priority: u8, entry: context::Entry, arg: u32) -> TaskId {
+    assert!(index < 4);
+    // SAFETY: The controller only uses a disjoint stack or one already reaped.
+    let storage = unsafe { &mut (*(&raw mut WORKERS).cast::<StackStorage<256>>().add(index)).0 };
+    runtime::create_static("M7 worker", priority, storage, entry, arg).unwrap()
+}
+
+fn reclaim(task: TaskId) {
+    let began = crate::m2::ticks();
+    while runtime::state(task).unwrap() != State::Terminated {
+        assert!(
+            crate::m2::ticks().wrapping_sub(began) < 100,
+            "worker {task:?} did not exit"
+        );
+        runtime::sleep_ticks(1).unwrap();
+    }
+    let usage = runtime::usage(task).unwrap();
+    assert!(usage.canary_intact && usage.pointer_valid);
+    WORKER_PEAK.fetch_max(usage.peak_used as u32, Relaxed);
+    let _ = runtime::reap(task).unwrap();
+}
+
+extern "C" fn send_blocked(_: u32) {
+    signals().queue.send([3; 32], Timeout::Forever).unwrap();
+}
+
+extern "C" fn receive_cancelled(_: u32) {
+    assert_eq!(
+        signals().queue.receive(Timeout::Forever),
+        Err(Error::Cancelled)
+    );
+}
+
+extern "C" fn trigger_irq(_: u32) {
+    metrics::pendsv_sample();
+    IRQ.set_pending();
+}
+
+extern "C" fn probe_controller(_: u32) {
+    // SAFETY: Boot published the controller ID before any task could run.
+    let id = unsafe { (&raw const CONTROLLER_ID).read().unwrap() };
+    let stack = runtime::usage(id).unwrap();
+    assert!(stack.canary_intact && stack.pointer_valid);
+    CONTROLLER_PEAK.store(stack.peak_used as u32, Relaxed);
+}
+
+fn message(producer: u32, sequence: u32) -> Message {
+    let mut message = [0; 32];
+    message[..4].copy_from_slice(&producer.to_le_bytes());
+    message[4..8].copy_from_slice(&sequence.to_le_bytes());
+    for (index, byte) in message[8..].iter_mut().enumerate() {
+        *byte = sequence
+            .rotate_left(index as u32)
+            .wrapping_add(0x9e37_79b9 ^ producer) as u8;
+    }
+    message
+}
+
+extern "C" fn produce(producer: u32) {
+    let signals = signals();
+    for sequence in 0..MESSAGES {
+        signals
+            .stress
+            .send(message(producer, sequence), Timeout::Forever)
+            .unwrap();
+        if sequence % 32 == 31 {
+            signals.ack[producer as usize]
+                .take(Timeout::Forever)
+                .unwrap();
+            if sequence < 16 * 32 {
+                metrics::pendsv_sample();
+            }
+        }
+    }
+}
+
+extern "C" fn consume(_: u32) {
+    let signals = signals();
+    loop {
+        let actual = signals.stress.receive(Timeout::Forever).unwrap();
+        if actual == END {
+            return;
+        }
+        let producer = u32::from_le_bytes(actual[..4].try_into().unwrap());
+        let sequence = u32::from_le_bytes(actual[4..8].try_into().unwrap());
+        assert!(
+            producer < 2 && sequence < MESSAGES,
+            "producer={producer} seq={sequence}"
+        );
+        assert_eq!(
+            actual,
+            message(producer, sequence),
+            "producer={producer} seq={sequence}"
+        );
+        let producer = producer as usize;
+        // The per-producer 32-message windows permit two consumers to verify
+        // out of order, while detecting every duplicate, gap or corruption.
+        let release = interrupt::critical_section(|| {
+            assert_eq!(sequence / 32, EPOCH[producer].load(Relaxed));
+            let bit = 1 << (sequence % 32);
+            let previous = BITS[producer].fetch_or(bit, Relaxed);
+            assert_eq!(previous & bit, 0, "duplicate seq={sequence}");
+            if previous | bit == u32::MAX {
+                BITS[producer].store(0, Relaxed);
+                EPOCH[producer].fetch_add(1, Relaxed);
+                true
+            } else {
+                false
+            }
+        });
+        RECEIVED.fetch_add(1, Relaxed);
+        if release {
+            signals.ack[producer].give().unwrap();
+        }
+    }
+}
+
+fn normal_callback(_: TimerId) {
+    assert!(!interrupt::in_interrupt_context() && interrupt::interrupts_enabled());
+    assert!(context::uses_process_stack());
+    LAST_CALLBACK.store(crate::m2::ticks(), Relaxed);
+    CALLBACKS.fetch_add(1, Relaxed);
+    signals().event.set(1).unwrap();
+}
+
+fn check_callback(id: TimerId) {
+    assert_eq!(runtime::sleep_ticks(1), Err(runtime::Error::Caller));
+    assert_eq!(
+        signals().queue.receive(Timeout::Forever),
+        Err(Error::InvalidContext)
+    );
+    assert_eq!(
+        MIX_MUTEX.lock().err(),
+        Some(runtime::sync::Error::InvalidContext)
+    );
+    drop(MIX_MUTEX.try_lock().unwrap());
+    assert_eq!(
+        m7::destroy_timer(id),
+        Err(anova_kernel::task::scheduler::timer::Error::Busy)
+    );
+    m7::stop_timer(id).unwrap();
+    normal_callback(id);
+}
+
+extern "C" fn controller(_: u32) {
+    // SAFETY: The controller runs once and is the only reader of the setup loan.
+    let Setup {
+        mut led,
+        mut uart,
+        hclk,
+        pool,
+    } = unsafe { (&raw mut SETUP).replace(None).unwrap() };
+    let [
+        _,
+        _,
+        scheduler,
+        wait,
+        _,
+        _,
+        ipc_bytes,
+        timer_bytes,
+        stack_bytes,
+    ] = core::hint::black_box(M7_LAYOUT);
+    report(
+        &mut uart,
+        format_args!(
+            "RESOURCE scheduler={scheduler} wait/task={wait} ipc={ipc_bytes} timer={timer_bytes} timer-PSP={stack_bytes}"
+        ),
+    );
+    assert_eq!(
+        hclk,
+        if cfg!(feature = "confirmed-hse-8mhz") {
+            72_000_000
+        } else {
+            8_000_000
+        }
+    );
+    systick::start(hclk, anova_kernel::time::TICK_HZ).unwrap();
+    let Signals {
+        queue,
+        stress,
+        event,
+        ..
+    } = signals();
+
+    stage(&mut uart, 1, "TIMER WRAP/ONESHOT");
+    let single = m7::create_timer(4, Mode::OneShot, normal_callback).unwrap();
+    let start = interrupt::critical_section(|| {
+        #[cfg(feature = "m7-test-wrap")]
+        crate::m2::seed_wrap();
+        let start = crate::m2::ticks();
+        m7::start_timer(single).unwrap();
+        start
+    });
+    event.wait_all(1, true, Timeout::Ticks(100)).unwrap();
+    let callback = LAST_CALLBACK.load(Relaxed);
+    assert!(callback.wrapping_sub(start) >= 4);
+    if cfg!(feature = "m7-test-wrap") {
+        assert!(callback < start, "start={start} callback={callback}");
+    }
+    report(
+        &mut uart,
+        format_args!("TIMER ONESHOT start={start:#010x} callback={callback:#010x}"),
+    );
+    assert_eq!(CALLBACKS.load(Relaxed), 1);
+    assert!(!m7::timer_active(single).unwrap());
+    m7::destroy_timer(single).unwrap();
+
+    stage(&mut uart, 2, "QUEUE BASIC/FULL/BLOCK");
+    assert_eq!(queue.try_send_from_isr([0; 32]), Err(Error::InvalidContext));
+    assert_eq!(queue.try_receive(), Err(Error::Empty));
+    queue.try_send([1; 32]).unwrap();
+    assert!(queue.status().unwrap().is_full());
+    assert_eq!(queue.try_send([2; 32]), Err(Error::Full));
+    let sender = spawn(0, 1, send_blocked, 0);
+    assert_eq!(runtime::state(sender), Ok(State::Blocked));
+    assert_eq!(runtime::task_priority(sender), Ok(1));
+    assert!(runtime::wake(sender).is_err());
+    assert!(runtime::sync::cancel(sender).is_err());
+    assert_eq!(queue.try_receive(), Ok([1; 32]));
+    assert_eq!(queue.try_send([4; 32]), Err(Error::Full));
+    assert_eq!(queue.try_receive(), Ok([3; 32]));
+    reclaim(sender);
+
+    stage(&mut uart, 3, "QUEUE TIMEOUT/CANCEL");
+    runtime::watch(runtime::current_task().unwrap().unwrap());
+    assert_eq!(queue.receive(Timeout::Ticks(2)), Err(Error::Timeout));
+    runtime::record_arrival();
+    let cancelled = spawn(0, 1, receive_cancelled, 0);
+    assert_ne!(sender, cancelled);
+    assert_eq!(m7::cancel(sender), Err(Error::InvalidTask));
+    m7::cancel(cancelled).unwrap();
+    assert_eq!(m7::cancel(cancelled), Err(Error::InvalidTask));
+    reclaim(cancelled);
+
+    stage(&mut uart, 4, "QUEUE IRQ DIRECT HANDOFF");
+    let notifier = spawn(0, 3, trigger_irq, 0);
+    runtime::watch(runtime::current_task().unwrap().unwrap());
+    assert_eq!(queue.receive(Timeout::Ticks(100)), Ok([7; 32]));
+    runtime::record_arrival();
+    runtime::sleep_ticks(1).unwrap();
+    reclaim(notifier);
+    assert_eq!(queue.try_receive(), Ok([8; 32]));
+    assert_eq!(queue.try_receive(), Err(Error::Empty));
+    assert_eq!(signals().ack[0].take(Timeout::NoWait), Ok(()));
+    assert_eq!(event.get().unwrap() & 2, 2);
+    event.clear(2).unwrap();
+    assert_eq!(
+        event.wait_any(2, true, Timeout::NoWait),
+        Err(runtime::sync::Error::WouldBlock)
+    );
+
+    stage(&mut uart, 5, "TIMER SIMULTANEOUS/RESTART/CANCEL");
+    let baseline = CALLBACKS.load(Relaxed);
+    let ids: [TimerId; 16] =
+        core::array::from_fn(|_| m7::create_timer(2, Mode::OneShot, normal_callback).unwrap());
+    interrupt::critical_section(|| {
+        for id in ids {
+            m7::start_timer(id).unwrap();
+        }
+    });
+    runtime::sleep_ticks(32).unwrap();
+    assert_eq!(CALLBACKS.load(Relaxed) - baseline, 16);
+    for id in ids {
+        m7::destroy_timer(id).unwrap();
+    }
+    let stopped = m7::create_timer(1, Mode::OneShot, normal_callback).unwrap();
+    interrupt::critical_section(|| {
+        m7::start_timer(stopped).unwrap();
+        m7::stop_timer(stopped).unwrap();
+    });
+    runtime::sleep_ticks(3).unwrap();
+    assert_eq!(CALLBACKS.load(Relaxed) - baseline, 16);
+    m7::destroy_timer(stopped).unwrap();
+    let periodic = m7::create_timer(2, Mode::Periodic, check_callback).unwrap();
+    assert_ne!(periodic, ids[0]);
+    m7::set_period(periodic, 3).unwrap();
+    m7::restart_timer(periodic).unwrap();
+    runtime::sleep_ticks(8).unwrap();
+    assert_eq!(CALLBACKS.load(Relaxed) - baseline, 17);
+    assert!(!m7::timer_active(periodic).unwrap());
+    m7::destroy_timer(periodic).unwrap();
+
+    stage(&mut uart, 6, "QUEUE STRESS START");
+    let periodic = m7::create_timer(2, Mode::Periodic, normal_callback).unwrap();
+    let churn = m7::create_timer(1, Mode::OneShot, normal_callback).unwrap();
+    m7::start_timer(periodic).unwrap();
+    let consumers = [spawn(0, 3, consume, 0), spawn(1, 3, consume, 0)];
+    let producers = [spawn(2, 3, produce, 0), spawn(3, 3, produce, 1)];
+    let mut next_log = 100_000;
+    let mut timer_rounds = 0;
+    let mut last_progress_at = crate::m2::ticks();
+    let mut last_log_at = last_progress_at;
+    let mut last_received = RECEIVED.load(Relaxed);
+    let stress_baseline = CALLBACKS.load(Relaxed);
+    let mut max_wait_ticks = 0;
+    while producers
+        .iter()
+        .any(|&task| runtime::state(task) != Ok(State::Terminated))
+        || timer_rounds < 128
+    {
+        let received = RECEIVED.load(Relaxed);
+        let now = crate::m2::ticks();
+        if received != last_received {
+            last_received = received;
+            last_progress_at = now;
+        }
+        assert!(
+            timer_rounds < 128
+                || received == 1_000_000
+                || now.wrapping_sub(last_progress_at) < 10_000,
+            "stalled at {received} messages"
+        );
+        if received >= next_log || now.wrapping_sub(last_log_at) >= 10_000 {
+            report(&mut uart, format_args!("QUEUE STRESS received={received}"));
+            next_log = (received / 100_000 + 1) * 100_000;
+            last_log_at = now;
+        }
+        assert!(runtime::consistent());
+        m7::restart_timer(churn).unwrap();
+        let began = crate::m2::ticks();
+        assert!(event.wait_all(1, true, Timeout::Ticks(100)).is_ok());
+        max_wait_ticks = max_wait_ticks.max(crate::m2::ticks().wrapping_sub(began));
+        *MIX_MUTEX.lock().unwrap() += 1;
+        runtime::sleep_ticks(2).unwrap();
+        m7::stop_timer(churn).unwrap();
+        timer_rounds += 1;
+    }
+    assert!(CALLBACKS.load(Relaxed) - stress_baseline >= 128);
+    m7::stop_timer(periodic).unwrap();
+    m7::destroy_timer(periodic).unwrap();
+    m7::destroy_timer(churn).unwrap();
+    assert_eq!(RECEIVED.load(Relaxed), 1_000_000);
+    for producer in producers {
+        reclaim(producer);
+    }
+    for _ in consumers {
+        stress.send(END, Timeout::Ticks(100)).unwrap();
+    }
+    runtime::sleep_ticks(2).unwrap();
+    for consumer in consumers {
+        reclaim(consumer);
+    }
+    assert!(stress.status().unwrap().is_empty());
+    assert_eq!(pool.stats().used, 0);
+    report(
+        &mut uart,
+        format_args!(
+            "QUEUE STRESS PASS count=1000000 timer-rounds={timer_rounds} max-event-wait-ticks={max_wait_ticks}"
+        ),
+    );
+
+    stage(&mut uart, 7, "TIMER SERVICE/IDLE/STACK");
+    metrics::freeze_and_report(uart.as_mut());
+    let probe = spawn(0, 3, probe_controller, 0);
+    runtime::yield_now().unwrap();
+    runtime::sleep_ticks(2).unwrap();
+    reclaim(probe);
+    let service_id = m7::service_task().unwrap();
+    assert_eq!(runtime::state(service_id), Ok(State::Blocked));
+    let service = runtime::usage(service_id).unwrap();
+    let idle = runtime::idle_usage();
+    let msp = crate::m3::measure_stack(&memory::regions());
+    for stack in [service, idle, msp] {
+        assert!(stack.canary_intact && stack.pointer_valid);
+    }
+    assert!(runtime::IDLE_ENTRIES.load(Relaxed) > 0);
+    assert!(runtime::SWITCHES.load(Relaxed) > 0);
+    assert_eq!(
+        context::main_stack_pointer(),
+        memory::regions().main_stack.end
+    );
+    #[cfg(feature = "heap-tlsf")]
+    {
+        let heap = crate::m3::heap_stats();
+        assert_eq!(heap.allocated_blocks, 0);
+        report(&mut uart, format_args!("TLSF {heap:?}"));
+    }
+    report(
+        &mut uart,
+        format_args!(
+            "STACK controller-PSP={} worker-PSP={} service-PSP={} idle-PSP={} MSP={}",
+            CONTROLLER_PEAK.load(Relaxed),
+            WORKER_PEAK.load(Relaxed),
+            service.peak_used,
+            idle.peak_used,
+            msp.peak_used
+        ),
+    );
+    if !metrics::m7_complete() {
+        report(
+            &mut uart,
+            "FAIL DWT unavailable or required samples missing",
+        );
+        M7_STATUS.store(0x4d37_4457, Relaxed);
+        anova_cortex_m::halt();
+    }
+    report(&mut uart, "PASS");
+    interrupt::dmb();
+    M7_STATUS.store(0x4d37_5041, Relaxed);
+    loop {
+        led.set(true);
+        runtime::sleep_ticks(500).unwrap();
+        led.set(false);
+        runtime::sleep_ticks(500).unwrap();
+    }
+}
+
+#[unsafe(no_mangle)]
+static M7_STATUS: AtomicU32 = AtomicU32::new(0);
+
+#[unsafe(no_mangle)]
+static M7_LAYOUT: [u32; 9] = [
+    size_of::<TaskId>() as u32,
+    runtime::TCB_BYTES as u32,
+    runtime::SCHEDULER_BYTES as u32,
+    runtime::SYNC_LAYOUT[0] as u32,
+    runtime::SYNC_LAYOUT[1] as u32,
+    runtime::SYNC_LAYOUT[2] as u32,
+    runtime::m7::IPC_BYTES as u32,
+    runtime::m7::TIMER_BYTES as u32,
+    size_of::<StackStorage<256>>() as u32,
+];

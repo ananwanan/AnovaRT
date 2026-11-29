@@ -17,6 +17,12 @@ impl Timebase {
         self.0.fetch_add(1, Ordering::Relaxed);
     }
 
+    /// Rebase a quiescent test timebase. Serialize with its tick writer.
+    #[cfg(feature = "ipc-timers")]
+    pub fn set_test_ticks(&self, ticks: u32) {
+        self.0.store(ticks, Ordering::Relaxed);
+    }
+
     pub fn ticks(&self) -> u32 {
         self.0.load(Ordering::Relaxed)
     }

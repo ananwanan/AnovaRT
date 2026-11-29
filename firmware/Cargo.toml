@@ -5,6 +5,8 @@ edition.workspace = true
 license.workspace = true
 
 [features]
+m7 = ["m6", "anova-kernel/ipc-timers"]
+m7-test-wrap = ["m7"]
 m6 = ["m5", "anova-kernel/synchronization"]
 m6-test-wrap = ["m6"]
 m5 = ["m4", "anova-cortex-m/m5"]

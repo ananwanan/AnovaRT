@@ -2,6 +2,9 @@
 //! Bounded synchronization transactions. The runtime must serialize all calls
 //! with tick and dispatch and resume a pending caller before collecting it.
 
+#[cfg(feature = "ipc-timers")]
+pub mod ipc;
+
 use super::{IDLE_PRIORITY, NONE, Scheduler, State, TaskId, Wait, reached};
 
 /// Maximum synchronization objects per scheduler. Objects live until reset.
@@ -81,6 +84,12 @@ pub enum Request {
     Lock,
     /// Consume a semaphore permit.
     Take,
+    #[cfg(feature = "ipc-timers")]
+    #[doc(hidden)]
+    IpcSend,
+    #[cfg(feature = "ipc-timers")]
+    #[doc(hidden)]
+    IpcReceive,
     /// Wait for matching event bits.
     Flags {
         /// Nonzero mask.
@@ -117,8 +126,13 @@ pub enum Begin {
 enum Entry {
     Empty,
     Mutex(Option<TaskId>),
-    Semaphore { count: u32, max: u32 },
+    Semaphore {
+        count: u32,
+        max: u32,
+    },
     Event(u32),
+    #[cfg(feature = "ipc-timers")]
+    Queue(u8),
 }
 
 #[derive(Clone, Copy)]
@@ -129,13 +143,26 @@ pub(super) struct Pending {
     deadline: Option<u32>,
 }
 
+#[cfg(not(feature = "ipc-timers"))]
+type Completion = Result<u32, Error>;
+
+#[cfg(feature = "ipc-timers")]
+#[derive(Clone, Copy)]
+enum Completion {
+    Sync(Result<u32, Error>),
+    #[cfg(feature = "ipc-timers")]
+    Ipc(Result<Option<ipc::Message>, ipc::Error>),
+}
+
 pub(super) struct StateData<const N: usize> {
     pub(super) base: [u8; N],
     pub(super) waits: [Option<Pending>; N],
-    results: [Option<Result<u32, Error>>; N],
+    results: [Option<Completion>; N],
     order: [u8; N],
     length: usize,
     objects: [Entry; OBJECT_CAPACITY],
+    #[cfg(feature = "ipc-timers")]
+    ipc: ipc::Queues<N>,
 }
 
 impl<const N: usize> StateData<N> {
@@ -147,6 +174,8 @@ impl<const N: usize> StateData<N> {
             order: [NONE; N],
             length: 0,
             objects: [Entry::Empty; OBJECT_CAPACITY],
+            #[cfg(feature = "ipc-timers")]
+            ipc: ipc::Queues::new(),
         }
     }
 }
@@ -155,7 +184,7 @@ impl<T, const N: usize> Scheduler<T, N> {
     /// Sizes of a waiter slot, ordered FIFO and registry entry in bytes.
     pub const fn sync_layout() -> [usize; 3] {
         [
-            size_of::<Option<Pending>>() + size_of::<Option<Result<u32, Error>>>(),
+            size_of::<Option<Pending>>() + size_of::<Option<Completion>>(),
             size_of::<[u8; N]>() + size_of::<usize>(),
             size_of::<Entry>(),
         ]
@@ -273,6 +302,20 @@ impl<T, const N: usize> Scheduler<T, N> {
                 owner = self.donation_target(id.slot);
             }
         }
+        self.register_wait(task, object, request, deadline)?;
+        if request == Request::Lock {
+            self.recompute_priorities();
+        }
+        Ok(Begin::Pending(task))
+    }
+
+    fn register_wait(
+        &mut self,
+        task: TaskId,
+        object: Object,
+        request: Request,
+        deadline: Option<u32>,
+    ) -> Result<(), Error> {
         if self.sync.length == N {
             return Err(Error::CapacityExceeded);
         }
@@ -286,10 +329,7 @@ impl<T, const N: usize> Scheduler<T, N> {
         });
         self.sync.order[self.sync.length] = task.slot as u8;
         self.sync.length += 1;
-        if request == Request::Lock {
-            self.recompute_priorities();
-        }
-        Ok(Begin::Pending(task))
+        Ok(())
     }
 
     /// Consume a committed result once, from the original running task.
@@ -297,15 +337,28 @@ impl<T, const N: usize> Scheduler<T, N> {
         if self.current() != Some(task) {
             return Err(Error::InvalidTask);
         }
-        self.sync.results[task.slot]
+        #[cfg(not(feature = "ipc-timers"))]
+        return self.sync.results[task.slot]
             .take()
-            .ok_or(Error::InvalidTask)?
+            .ok_or(Error::InvalidTask)?;
+        #[cfg(feature = "ipc-timers")]
+        match self.sync.results[task.slot] {
+            Some(Completion::Sync(result)) => {
+                self.sync.results[task.slot] = None;
+                result
+            }
+            _ => Err(Error::InvalidTask),
+        }
     }
 
     /// Cancel a still-pending wait. A committed grant is irrevocable.
     pub fn cancel_sync(&mut self, task: TaskId) -> Result<(), Error> {
         self.get(task).map_err(|_| Error::InvalidTask)?;
         let wait = self.sync.waits[task.slot].ok_or(Error::InvalidTask)?;
+        #[cfg(feature = "ipc-timers")]
+        if matches!(wait.request, Request::IpcSend | Request::IpcReceive) {
+            return Err(Error::InvalidTask);
+        }
         self.complete(wait, Err(Error::Cancelled));
         if wait.request == Request::Lock {
             self.recompute_priorities();
@@ -322,6 +375,24 @@ impl<T, const N: usize> Scheduler<T, N> {
     }
 
     fn complete(&mut self, wait: Pending, result: Result<u32, Error>) {
+        #[cfg(feature = "ipc-timers")]
+        if matches!(wait.request, Request::IpcSend | Request::IpcReceive) {
+            let error = match result {
+                Err(Error::Timeout) => ipc::Error::Timeout,
+                Err(Error::Cancelled) => ipc::Error::Cancelled,
+                _ => unreachable!(),
+            };
+            self.sync.ipc.sending[wait.task.slot] = None;
+            self.publish(wait, Completion::Ipc(Err(error)));
+            return;
+        }
+        #[cfg(feature = "ipc-timers")]
+        self.publish(wait, Completion::Sync(result));
+        #[cfg(not(feature = "ipc-timers"))]
+        self.publish(wait, result);
+    }
+
+    fn publish(&mut self, wait: Pending, result: Completion) {
         let slot = wait.task.slot;
         let position = self.sync.order[..self.sync.length]
             .iter()
@@ -473,6 +544,10 @@ impl<T, const N: usize> Scheduler<T, N> {
             if self.metadata[slot].priority != expected {
                 return false;
             }
+        }
+        #[cfg(feature = "ipc-timers")]
+        if !self.ipc_consistent() {
+            return false;
         }
         self.sync.objects.iter().all(|entry| match *entry {
             Entry::Mutex(Some(owner)) => self

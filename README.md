@@ -29,6 +29,8 @@ M5 adds fixed-priority preemption, five-tick round robin, blocking and interrupt
 
 M6 adds allocation-free mutexes with transitive priority inheritance, semaphores and event flags. Build the validation image with `cargo m6-build` (TLSF) or `cargo m6-no-heap-build`. See the [synchronization design](docs/sync/OVERVIEW.md) and [board procedure](docs/validation/M6-hardware-template.md).
 
+M7 adds bounded message queues, interrupt-safe send and one-shot and periodic software timers. Build with `cargo m7-build` (TLSF) or `cargo m7-no-heap-build`. See the [IPC overview](docs/ipc/OVERVIEW.md), [timer overview](docs/timer/OVERVIEW.md) and [board acceptance record](docs/validation/M7-hardware-2026-11-29.md).
+
 ## Documentation
 - [Roadmap](docs/ROADMAP.md)
 - [Progress](docs/PROGRESS.md)

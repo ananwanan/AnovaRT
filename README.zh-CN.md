@@ -29,6 +29,8 @@ M5 增加固定优先级抢占、五 Tick 同优先级轮转、阻塞和中断�
 
 M6 增加无需动态分配的同步原语，包括支持传递式优先级继承的互斥锁、信号量和事件标志组。使用 `cargo m6-build`（TLSF）或 `cargo m6-no-heap-build` 构建验证固件。详见[同步子系统设计](docs/sync/OVERVIEW.md)和[真机验收流程](docs/validation/M6-hardware-template.md)。
 
+M7 新增有界消息队列、中断安全发送、单次和周期软件定时器。使用 `cargo m7-build`（TLSF）或 `cargo m7-no-heap-build` 构建。参见 [IPC 概览](docs/ipc/OVERVIEW.md)、[定时器概览](docs/timer/OVERVIEW.md)和[真机验收记录](docs/validation/M7-hardware-2026-11-29.md)。
+
 ## 项目文档
 以下开发文档统一使用英语：
 - [开发路线图](docs/ROADMAP.md)

@@ -47,6 +47,8 @@ struct Runtime {
     watch: Option<TaskId>,
     ready_at: Option<u32>,
     idle_at: Option<u32>,
+    #[cfg(feature = "m7")]
+    timers: m7::Service,
 }
 
 struct CoreLocal(UnsafeCell<Runtime>);
@@ -62,6 +64,8 @@ static RUNTIME: CoreLocal = CoreLocal(UnsafeCell::new(Runtime {
     watch: None,
     ready_at: None,
     idle_at: None,
+    #[cfg(feature = "m7")]
+    timers: m7::Service::new(),
 }));
 
 pub static SWITCHES: AtomicU32 = AtomicU32::new(0);
@@ -128,6 +132,10 @@ pub fn create_static(
 ) -> Result<TaskId, (Error, &'static mut [u32])> {
     if let Err(error) = check_thread() {
         return Err((error, storage));
+    }
+    #[cfg(feature = "m7")]
+    if priority == 0 {
+        return Err((Error::Caller, storage));
     }
     let stack = Stack::new(storage).map_err(|storage| (Error::InvalidStack, storage))?;
     let candidate = Context::new(stack, entry, exit, argument);
@@ -213,6 +221,8 @@ pub fn yield_now() -> Result<(), Error> {
 
 pub fn sleep_ticks(ticks: u32) -> Result<(), Error> {
     check_unmasked()?;
+    #[cfg(feature = "m7")]
+    m7::check_wait(ticks == 0)?;
     Ok(update(|rt| rt.tasks.sleep_current(m2::ticks(), ticks))?)
 }
 
@@ -247,6 +257,10 @@ pub fn block_if(should_wait: impl FnOnce() -> bool) -> Result<bool, Error> {
 
 pub fn wake(id: TaskId) -> Result<(), Error> {
     check_thread()?;
+    #[cfg(feature = "m7")]
+    if m7::service_task() == Some(id) {
+        return Err(Error::Caller);
+    }
     Ok(update(|rt| rt.tasks.wake(id))?)
 }
 
@@ -254,6 +268,10 @@ pub fn wake(id: TaskId) -> Result<(), Error> {
 pub fn wake_from_isr(id: TaskId) -> Result<(), Error> {
     // Only ordinary configurable external IRQs may use this API.
     if interrupt::exception_number() < 16 {
+        return Err(Error::Caller);
+    }
+    #[cfg(feature = "m7")]
+    if m7::service_task() == Some(id) {
         return Err(Error::Caller);
     }
     Ok(update(|rt| rt.tasks.wake(id))?)
@@ -287,6 +305,8 @@ pub fn tick(now: u32, start: Option<u32>) {
                     .is_ok_and(|task| task.state() == State::Blocked)
             });
             rt.tasks.tick(now);
+            #[cfg(feature = "m7")]
+            m7::tick(rt, now);
             if blocked.is_some_and(|id| {
                 rt.tasks
                     .get(id)
@@ -393,3 +413,7 @@ extern "C" fn idle(_: u32) {
 #[cfg(feature = "m6")]
 #[path = "../m6/sync.rs"]
 pub mod sync;
+
+#[cfg(feature = "m7")]
+#[path = "../m7/runtime.rs"]
+pub mod m7;

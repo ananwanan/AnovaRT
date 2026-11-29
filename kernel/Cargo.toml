@@ -6,6 +6,7 @@ license.workspace = true
 
 [features]
 synchronization = []
+ipc-timers = ["synchronization"]
 memory-validation = []
 log-debug = []
 log-trace = []

@@ -188,3 +188,14 @@ with the corresponding heap argument. Complete the
 [M6 board procedure](validation/M6-hardware-template.md) for the
 clock/allocator matrix, one million direct handoffs, DWT, SWD and
 standalone observations.
+
+## M7 IPC and timer verification
+
+Run `cargo test --workspace --locked --features anova-kernel/ipc-timers`
+and strict Clippy for Host and the target profiles. Portable tests
+exercise pending and committed blocks, wait-order and mutex interactions,
+generation reuse, delivered Tick wrap and a seeded 100,000-operation
+queue/timer reference model. Use `python scripts/check_m7_elf.py <elf>`
+with `--heap-bytes 12288` for TLSF. See the
+[M7 hardware procedure](validation/M7-hardware-template.md) for the
+one-million-message run and physical acceptance.

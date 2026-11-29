@@ -44,6 +44,23 @@ impl<const COUNT: u8> Irq<COUNT> {
     }
 }
 
+/// True for Cortex-M3 external interrupts in an IPSR exception number.
+pub const fn is_external_exception(exception: u16) -> bool {
+    exception >= 16 && exception < 16 + 240
+}
+
+#[cfg(test)]
+#[test]
+fn external_exception_excludes_thread_system_handlers_and_invalid_values() {
+    for exception in 0..16 {
+        assert!(!is_external_exception(exception));
+    }
+    assert!(is_external_exception(16));
+    assert!(is_external_exception(255));
+    assert!(!is_external_exception(256));
+    assert!(!is_external_exception(u16::MAX));
+}
+
 #[derive(Clone, Copy)]
 #[repr(usize)]
 pub enum SystemException {

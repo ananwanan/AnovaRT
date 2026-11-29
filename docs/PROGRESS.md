@@ -15,7 +15,7 @@ States: planned, in_progress, blocked, implemented (awaiting acceptance), done. 
 | M4 | Task context | done |
 | M5 | Real-time scheduling | done |
 | M6 | Synchronization | done |
-| M7 | IPC and timers | planned |
+| M7 | IPC and timers | done |
 | M8 | Device model | planned |
 | M9 | Basic peripherals | planned |
 | M10 | Buses and DMA | planned |
@@ -54,3 +54,10 @@ the remaining board acceptance checks. See the
 [hardware record](validation/M6-hardware-2026-11-29.md), the
 [synchronization plan](sync/PLAN.md) and
 [M6 hardware procedure](validation/M6-hardware-template.md).
+
+M7 IPC and software timers passed [local verification](validation/M7-local-2026-11-29.md).
+The [four HSI and HSE/PLL board runs with and without TLSF](validation/M7-hardware-2026-11-29.md)
+each passed with one million verified messages, DWT measurements and stack watermarks.
+The forced Tick wrap run also passed. The maintainer confirmed the remaining
+reliability and detached-operation checks in the [hardware checklist](validation/M7-hardware-template.md). See the [IPC plan](ipc/PLAN.md)
+and [timer plan](timer/PLAN.md) for the staged implementation.

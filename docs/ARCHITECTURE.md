@@ -93,3 +93,18 @@ or expire a delivered-Tick deadline. Mutex donation updates the M5
 effective ready priority. The Cortex-M runtime serializes notification,
 expiry and dispatch with its PRIMASK transaction and PendSV bridge.
 See the [synchronization design](sync/OVERVIEW.md).
+
+## M7 IPC and software timers
+
+IPC extends the M6 scheduler transaction with pooled 32-byte message
+storage and tagged completion results. Waiters share one ordered list
+and use current effective priority. The Cortex-M3 adapter serializes
+these operations under PRIMASK, including immediate sends from ordinary
+external IRQs. PendSV remains responsible for committing a context change.
+
+The portable software timer manager scans sixteen slots from SysTick.
+The highest-priority service uses an existing task slot, a static PSP
+stack and the scheduler's blocked-to-ready transition. It dispatches
+callbacks in Thread Mode and budgets one callback per delivered Tick.
+See the [IPC](ipc/OVERVIEW.md) and [timer](timer/OVERVIEW.md) overviews
+for resource limits and transaction boundaries.
