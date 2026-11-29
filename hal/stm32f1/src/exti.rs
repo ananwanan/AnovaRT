@@ -145,6 +145,22 @@ mod hardware {
             unsafe { mmio::write(PR, self.0.bit()) };
         }
 
+        /// Acquire a masked route driven only by SWIER.
+        ///
+        /// # Safety
+        /// Own this line and coordinate its interrupt vector. No GPIO or AFIO
+        /// configuration is required because hardware edge detection stays off.
+        pub unsafe fn software_only(line: Line) -> Self {
+            let mut route = Self(line);
+            critical_section(|| {
+                update(IMR, line.bit(), false);
+                update(RTSR, line.bit(), false);
+                update(FTSR, line.bit(), false);
+                route.clear_pending();
+            });
+            route
+        }
+
         pub fn trigger(&mut self) {
             critical_section(|| update(SWIER, self.0.bit(), true));
         }

@@ -18,6 +18,18 @@ m2_external_dispatch:
     cmp r0, #{high}
     beq.w {high_handler}
 .endif
+ .if {m9}
+    cmp r0, #22
+    beq.w m9_exti_irq
+    cmp r0, #25
+    beq.w m9_exti_irq
+    cmp r0, #26
+    beq.w m9_exti_irq
+    cmp r0, #39
+    beq.w m9_exti_irq
+    cmp r0, #56
+    beq.w m9_exti_irq
+.endif
     b m2_fault_entry
 
 .global m2_svc

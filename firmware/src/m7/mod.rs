@@ -8,6 +8,8 @@ pub(crate) mod runtime;
 
 #[cfg(feature = "m8")]
 mod device_validation;
+#[cfg(feature = "m9")]
+mod exti_validation;
 
 use anova_board::{Led, irq, memory, usart::Usart1};
 use anova_cortex_m::{context, cycles::CycleCounter, interrupt, nvic::Priority, systick};
@@ -444,6 +446,23 @@ extern "C" fn controller(_: u32) {
     assert!(!m7::timer_active(periodic).unwrap());
     m7::destroy_timer(periodic).unwrap();
 
+    #[cfg(feature = "m9")]
+    let exti_result = device_validation::validate_exti();
+    #[cfg(feature = "m9")]
+    if let Some(console) = uart.as_mut() {
+        use core::fmt::Write;
+        match exti_result {
+            Ok(drops) => {
+                let _ = writeln!(
+                    console,
+                    "[M9][EXTI] PASS SOFTWARE_ONLY EXPECTED_DROPS={drops} DEBOUNCE=PASS_SYNTHETIC_LEVELS\r"
+                );
+            }
+            Err(error) => {
+                let _ = writeln!(console, "[M9][EXTI] FAIL {error:?}\r");
+            }
+        }
+    }
     stage(&mut uart, 6, "QUEUE STRESS START");
     let periodic = m7::create_timer(2, Mode::Periodic, normal_callback).unwrap();
     let churn = m7::create_timer(1, Mode::OneShot, normal_callback).unwrap();

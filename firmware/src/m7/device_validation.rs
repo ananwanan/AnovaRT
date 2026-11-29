@@ -562,7 +562,7 @@ pub(super) fn run(led: Led, uart: Option<Usart1>, clocks: anova_board::rcc::Cloc
     #[cfg(feature = "m9")]
     report_m9(
         uart,
-        format_args!("[BUTTON][BUZZER][PWM][TIM][EXTI] PENDING"),
+        format_args!("[BUTTON] PHYSICAL_INPUT_PENDING [BUZZER][PWM][TIM] PENDING"),
     );
     loop {
         MODEL.set_high(led_handle, false).unwrap();
@@ -614,6 +614,34 @@ fn validate_adc(clocks: anova_board::rcc::Clocks) -> Result<(u16, u16)> {
     if MODEL.0.with(|table| table.get_state(id))?? == DeviceState::Initialized {
         MODEL.deinit(id)?;
     }
+    unregister(id)?;
+    result
+}
+
+#[cfg(feature = "m9")]
+pub(super) fn validate_exti() -> Result<u32> {
+    const REQUESTS: &[Request] = &[
+        Request::exclusive(Resource::ExtiLine(0)),
+        Request::exclusive(Resource::ExtiLine(3)),
+        Request::exclusive(Resource::ExtiLine(4)),
+        Request::exclusive(Resource::ExtiLine(5)),
+        Request::exclusive(Resource::ExtiLine(6)),
+        Request::exclusive(Resource::ExtiLine(10)),
+        Request::exclusive(Resource::ExtiLine(11)),
+        Request::exclusive(Resource::Interrupt(22)),
+        Request::exclusive(Resource::Interrupt(25)),
+        Request::exclusive(Resource::Interrupt(26)),
+        Request::exclusive(Resource::Interrupt(39)),
+        Request::exclusive(Resource::Interrupt(56)),
+    ];
+    let id = MODEL
+        .0
+        .with(|table| table.register(mock_info("exti-test"), mock(), REQUESTS))??;
+    let result = MODEL.init(id).and_then(|()| {
+        let result = super::exti_validation::validate();
+        MODEL.deinit(id)?;
+        result
+    });
     unregister(id)?;
     result
 }

@@ -292,6 +292,7 @@ extern "C" fn high_handler() {
 global_asm!(
     include_str!("m2_entries.s"),
     m4 = const cfg!(feature = "m4") as u8,
+    m9 = const cfg!(feature = "m9") as u8,
     test_irq = const (NVIC_TEST || CRITICAL_TEST) as u8,
     low = const LOW.number(),
     high = const HIGH.number(),
