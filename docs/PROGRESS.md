@@ -16,7 +16,7 @@ States: planned, in_progress, blocked, implemented (awaiting acceptance), done. 
 | M5 | Real-time scheduling | done |
 | M6 | Synchronization | done |
 | M7 | IPC and timers | done |
-| M8 | Device model | planned |
+| M8 | Device model | in_progress |
 | M9 | Basic peripherals | planned |
 | M10 | Buses and DMA | planned |
 | M11 | LCD and touch | planned |

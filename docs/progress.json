@@ -219,7 +219,7 @@
       "depends_on": [
         "M7"
       ],
-      "status": "planned",
+      "status": "in_progress",
       "acceptance": "Registration, capability interfaces and lifecycle; test resource conflicts.",
       "evidence": []
     },
