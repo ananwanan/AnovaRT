@@ -6,6 +6,9 @@ pub(crate) mod metrics;
 #[path = "../m5/runtime.rs"]
 pub(crate) mod runtime;
 
+#[cfg(feature = "m8")]
+mod device_validation;
+
 use anova_board::{Led, irq, memory, usart::Usart1};
 use anova_cortex_m::{context, cycles::CycleCounter, interrupt, nvic::Priority, systick};
 use anova_kernel::{
@@ -298,7 +301,7 @@ fn check_callback(id: TimerId) {
 extern "C" fn controller(_: u32) {
     // SAFETY: The controller runs once and is the only reader of the setup loan.
     let Setup {
-        mut led,
+        led,
         mut uart,
         hclk,
         pool,
@@ -551,6 +554,11 @@ extern "C" fn controller(_: u32) {
     report(&mut uart, "PASS");
     interrupt::dmb();
     M7_STATUS.store(0x4d37_5041, Relaxed);
+    #[cfg(feature = "m8")]
+    device_validation::run(led, uart, hclk, runtime::current_task().unwrap().unwrap());
+    #[cfg(not(feature = "m8"))]
+    let mut led = led;
+    #[cfg(not(feature = "m8"))]
     loop {
         led.set(true);
         runtime::sleep_ticks(500).unwrap();

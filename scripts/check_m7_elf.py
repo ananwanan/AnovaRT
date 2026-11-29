@@ -18,15 +18,19 @@ def main():
     parser.add_argument("--objdump", default="llvm-objdump")
     args = parser.parse_args()
 
-    heap = bool(args.heap_bytes)
-    sections, symbols, _, _ = verify(args.elf, False, heap, True)
+    check_m7(args.elf, args.heap_bytes, args.objdump)
+
+
+def check_m7(elf, heap_bytes, objdump):
+    heap = bool(heap_bytes)
+    sections, symbols, flash_segments, _ = verify(elf, False, heap, True)
     for name in ("M7_STATUS", "M7_LAYOUT", "m4_irq", "M5_REJECTED_CONTEXT", "M5_PERF"):
         require(name in symbols, f"Missing M7 integration symbol {name}")
     for name in ("M5_COMPLETE", "M6_STATUS"):
         require(name not in symbols, f"Earlier validation workload linked: {name}")
-    check(args.elf, "tlsf" if heap else "no-heap", args.heap_bytes, task_context=True)
+    check(elf, "tlsf" if heap else "no-heap", heap_bytes, task_context=True)
     dump = subprocess.check_output([
-        args.objdump, "-d", "--disassemble-symbols=m4_svc,m4_pendsv", str(args.elf)
+        objdump, "-d", "--disassemble-symbols=m4_svc,m4_pendsv", str(elf)
     ], text=True)
     check_switch(dump)
 
@@ -37,7 +41,7 @@ def main():
     for header in sections.values():
         if header[1] == 1 and header[3] <= address <= header[3] + header[5] - size:
             offset = header[4] + address - header[3]
-            sizes = struct.unpack_from("<" + "I" * len(names), args.elf.read_bytes(), offset)
+            sizes = struct.unpack_from("<" + "I" * len(names), elf.read_bytes(), offset)
             break
     else:
         raise SystemExit("M7 layout record is absent from initialized storage")
@@ -60,6 +64,7 @@ def main():
         end = start + length
         print(f"  {name} PSP backing [{start:#010x}, {end:#010x})")
     print("  M7 layout and exception bridge checks passed.")
+    return sections, symbols, flash_segments
 
 
 if __name__ == "__main__":

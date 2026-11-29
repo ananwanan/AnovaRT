@@ -67,6 +67,21 @@ impl Output {
         Self { base, pin }
     }
 
+    /// Put the owned pin into floating input mode and keep the port gate enabled.
+    ///
+    /// # Safety
+    /// The caller must serialize GPIO configuration writes for this port.
+    pub unsafe fn release(self) {
+        let (offset, shift) = config_field(self.pin);
+        // SAFETY: The clock and pin are still owned and the caller serializes
+        // the configuration RMW. Floating input is the reset configuration.
+        unsafe {
+            let address = self.base + offset;
+            let config = mmio::read(address);
+            mmio::write(address, (config & !(0xf << shift)) | (0b0100 << shift));
+        }
+    }
+
     pub fn set_high(&mut self, high: bool) {
         // SAFETY: Construction establishes pin ownership and GPIO clock state.
         // A single BSRR write changes only this pin's output latch.
