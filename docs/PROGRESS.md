@@ -16,7 +16,7 @@ States: planned, in_progress, blocked, implemented (awaiting acceptance), done. 
 | M5 | Real-time scheduling | done |
 | M6 | Synchronization | done |
 | M7 | IPC and timers | done |
-| M8 | Device model | implemented |
+| M8 | Device model | done |
 | M9 | Basic peripherals | planned |
 | M10 | Buses and DMA | planned |
 | M11 | LCD and touch | planned |
@@ -62,9 +62,8 @@ The forced Tick wrap run also passed. The maintainer confirmed the remaining
 reliability and detached-operation checks in the [hardware checklist](validation/M7-hardware-template.md). See the [IPC plan](ipc/PLAN.md)
 and [timer plan](timer/PLAN.md) for the staged implementation.
 
-M8 passed [local verification](validation/M8-local-2026-11-30.md).
-The maintainer supplied [HSE/PLL 72 MHz No Heap UART PASS, DWT and stack data](validation/M8-hardware-2026-11-30.md).
-The HSE/PLL 72 MHz TLSF run also passed, with the flashed ELF SHA-256
-and Verify result recorded in the same record. The two HSI runs, the
-HSE/PLL No Heap flashed ELF identity and the remaining
-[bench checks](validation/M8-hardware-template.md) are pending.
+M8 passed [local verification](validation/M8-local-2026-11-30.md) and
+[board acceptance](validation/M8-hardware-2026-11-30.md). The record
+includes UART and runtime measurements for both HSE/PLL profiles and
+maintainer confirmation of the HSI profiles, HSE/PLL No Heap image
+identity and the remaining bench checklist.

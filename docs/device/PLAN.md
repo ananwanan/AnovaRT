@@ -13,8 +13,8 @@ stacks each reserve 4 KiB and TLSF reserves 12 KiB.
 | M8.3 | Resource transactions after M8.1 | Host conflict, boundary and rollback tests | Locally verified at 3e80807 |
 | M8.4 | Driver loans after M8.2–3 | Host state and cleanup failure tests | Locally verified at 3e80807 |
 | M8.5 | Character and output interfaces after M8.4 | Host I/O contract tests | Locally verified at 3e80807 |
-| M8.6 | Board adapters after M8.5 | STM32 build, LED, USART1 echo and contention | Cross-build and ELF passed at 3e80807. Physical LED, UART and contention pending. |
-| M8.7 | Validation after M8.6 | Host, ELF, four board profiles and reliability checklist | Local checks passed at 3e80807. Four board profiles, runtime measurements and reliability pending. |
+| M8.6 | Board adapters after M8.5 | STM32 build, LED, USART1 echo and contention | Local checks and board acceptance passed. |
+| M8.7 | Validation after M8.6 | Host, ELF, four board profiles and reliability checklist | Four board profiles and the remaining bench checklist passed. |
 
 Start with eight devices and 32 claim records on the board. Keep the combined
 static delta below 4 KiB and Flash delta below 16 KiB. Keep all prior stack
@@ -31,6 +31,5 @@ ties the substage results to exact commands and ELF hashes. Types, entries,
 handles and claims fit the shared 1,032-byte registry budget, including
 644 bytes for M8.3. M8.4 and M8.5 use temporary driver loans on the caller
 stack. M8.6 and M8.7 reuse the M7 controller and worker stacks and have no
-additional reserved stack or heap. Hardware-linked steps remain open
-until the [bench procedure](../validation/M8-hardware-template.md)
-has traceable results.
+additional reserved stack or heap. See the [board acceptance record](../validation/M8-hardware-2026-11-30.md)
+for local captures and maintainer confirmation.

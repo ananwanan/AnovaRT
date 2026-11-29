@@ -31,7 +31,7 @@ M6 增加无需动态分配的同步原语，包括支持传递式优先级继�
 
 M7 新增有界消息队列、中断安全发送、单次和周期软件定时器。使用 `cargo m7-build`（TLSF）或 `cargo m7-no-heap-build` 构建。参见 [IPC 概览](docs/ipc/OVERVIEW.md)、[定时器概览](docs/timer/OVERVIEW.md)和[真机验收记录](docs/validation/M7-hardware-2026-11-29.md)。
 
-M8 新增固定容量设备注册中心、事务式资源申请、独占设备句柄和 LED/USART1 适配器。使用 `cargo m8-build`（TLSF）或 `cargo m8-no-heap-build` 构建不启用 USART1 的固件。四种启用串口的配置已通过本地检查，等待真机验收。参见[设备模型概览](docs/device/OVERVIEW.md)与[真机流程](docs/validation/M8-hardware-template.md)。
+M8 新增固定容量设备注册中心、事务式资源申请、独占设备句柄和 LED/USART1 适配器。使用 `cargo m8-build`（TLSF）或 `cargo m8-no-heap-build` 构建不启用 USART1 的固件。四种启用串口的配置已通过本地检查与真机验收。参见[设备模型概览](docs/device/OVERVIEW.md)与[真机验收记录](docs/validation/M8-hardware-2026-11-30.md)。
 
 ## 项目文档
 以下开发文档统一使用英语：
