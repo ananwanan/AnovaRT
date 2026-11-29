@@ -18,6 +18,24 @@ backup is required.
 | HSE/PLL 72 MHz, TLSF | `cargo m8-board-build` | m8-board | 12288 |
 | HSE/PLL 72 MHz, No Heap | `cargo m8-board-no-heap-build` | m8-board-no-heap | 0 |
 
+## Automated run
+
+From the repository root, use PowerShell 7 and select a profile folder
+from the table:
+
+```powershell
+pwsh -NoProfile -File scripts/test_m8_board.ps1 -Profile m8-board-no-heap -Port COM5
+```
+
+The script builds and checks the paired ELFs, records SHA-256, prompts
+before programming, opens the UART, runs Verify and sends U at the
+echo prompt. Each run has a timestamped folder in `target/m8-evidence`.
+Use `-BuildOnly` for local checks or `-CaptureOnly` for a manual reset,
+cold boot or detached run on an existing image. UART PASS covers that
+boot. Record the separate reliability checks below.
+
+## Manual run
+
 Set the folder and heap bytes for the selected row. Record the build and
 ELF check exit codes, ELF path and hash, loaded Flash, .data, .bss and
 SRAM totals. Open a separate serial capture before programming.
