@@ -21,3 +21,6 @@ pub mod irq;
 pub mod exti;
 
 pub mod timer;
+
+#[cfg(any(target_os = "none", test))]
+pub mod adc;
