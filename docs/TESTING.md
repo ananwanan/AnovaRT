@@ -199,3 +199,14 @@ queue/timer reference model. Use `python scripts/check_m7_elf.py <elf>`
 with `--heap-bytes 12288` for TLSF. See the
 [M7 hardware procedure](validation/M7-hardware-template.md) for the
 one-million-message run and physical acceptance.
+
+## M8 device model verification
+
+Run `cargo test --workspace --locked --features anova-firmware/m8,anova-kernel/ipc-timers`
+to include device and synchronization/IPC/timer coverage. The M8
+reference model runs 100,000 seeded operations. Use
+`python scripts/check_m8_elf.py <elf> --baseline <m7-elf> --heap-bytes <0-or-12288>`
+for linked resource and exception checks. See the
+[local record](validation/M8-local-2026-11-30.md) for commands and
+results and the [bench procedure](validation/M8-hardware-template.md)
+for UART echo, resource contention, DWT and reliability acceptance.

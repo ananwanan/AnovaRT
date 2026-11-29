@@ -219,9 +219,16 @@
       "depends_on": [
         "M7"
       ],
-      "status": "in_progress",
-      "acceptance": "Registration, capability interfaces and lifecycle; test resource conflicts.",
-      "evidence": []
+      "status": "implemented",
+      "acceptance": "Verify device registry, exclusive lifecycle, resource transactions, device I/O and concurrency, runtime DWT and stack watermarks, and board reliability across HSI and HSE/PLL with and without TLSF.",
+      "evidence": [
+        {
+          "commit": "3e80807bb58060b91fa4fc6646f79c131bf95a9d",
+          "environment": "Windows x86_64 MSVC host and STM32F103ZET6 cross-build, Rust 1.100.0; board acceptance pending",
+          "result": "pass",
+          "artifact": "docs/validation/M8-local-2026-11-30.md"
+        }
+      ]
     },
     {
       "id": "M9",

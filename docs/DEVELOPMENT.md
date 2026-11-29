@@ -112,3 +112,13 @@ and 72 MHz builds, with the optional `-no-heap` before `-build` or
 Every profile uses a dedicated target directory. `-run` programs Flash
 with the existing SWD runner and requires operator approval. Follow the
 [M7 hardware procedure](validation/M7-hardware-template.md).
+
+## M8 device model images
+
+`cargo m8-build` selects TLSF and `cargo m8-no-heap-build` selects
+No Heap, both with USART1 disabled. The `m8-hsi-console` and
+`m8-board` variants select confirmed USART1 with HSI or confirmed
+HSE/PLL respectively. Append `-no-heap` before `-build` or `-run` to
+select No Heap. Each variant has a separate target directory.
+Run aliases program the board and require Flash approval.
+See the [M8 bench procedure](validation/M8-hardware-template.md).

@@ -16,7 +16,7 @@ States: planned, in_progress, blocked, implemented (awaiting acceptance), done. 
 | M5 | Real-time scheduling | done |
 | M6 | Synchronization | done |
 | M7 | IPC and timers | done |
-| M8 | Device model | in_progress |
+| M8 | Device model | implemented |
 | M9 | Basic peripherals | planned |
 | M10 | Buses and DMA | planned |
 | M11 | LCD and touch | planned |
@@ -61,3 +61,7 @@ each passed with one million verified messages, DWT measurements and stack water
 The forced Tick wrap run also passed. The maintainer confirmed the remaining
 reliability and detached-operation checks in the [hardware checklist](validation/M7-hardware-template.md). See the [IPC plan](ipc/PLAN.md)
 and [timer plan](timer/PLAN.md) for the staged implementation.
+
+M8 passed [local verification](validation/M8-local-2026-11-30.md).
+The full [four-profile bench acceptance](validation/M8-hardware-template.md),
+including runtime DWT and watermarks, remains pending.

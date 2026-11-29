@@ -31,6 +31,8 @@ M6 adds allocation-free mutexes with transitive priority inheritance, semaphores
 
 M7 adds bounded message queues, interrupt-safe send and one-shot and periodic software timers. Build with `cargo m7-build` (TLSF) or `cargo m7-no-heap-build`. See the [IPC overview](docs/ipc/OVERVIEW.md), [timer overview](docs/timer/OVERVIEW.md) and [board acceptance record](docs/validation/M7-hardware-2026-11-29.md).
 
+M8 adds a fixed-capacity device registry, transactional resource claims, exclusive handles and LED/USART1 adapters. Use `cargo m8-build` (TLSF) or `cargo m8-no-heap-build` for builds without USART1. The four console-enabled profiles passed local checks and await board acceptance. See the [device overview](docs/device/OVERVIEW.md) and [bench procedure](docs/validation/M8-hardware-template.md).
+
 ## Documentation
 - [Roadmap](docs/ROADMAP.md)
 - [Progress](docs/PROGRESS.md)
