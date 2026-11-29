@@ -286,6 +286,9 @@ fn validate(uart: DeviceHandle, led: DeviceHandle, counter: &CycleCounter) -> Re
     let id = register_mock(mock(), UART_ALIAS)?;
     check(MODEL.init(id) == Err(Error::ResourceConflict))?;
     unregister(id)?;
+    let id = register_mock(mock(), devices::LED_REQUESTS)?;
+    check(MODEL.init(id) == Err(Error::ResourceConflict))?;
+    unregister(id)?;
     let baseline = MODEL.0.with(|table| table.resource_usage().0)?;
     check(
         MODEL
@@ -513,7 +516,9 @@ pub(super) fn run(led: Led, uart: Option<Usart1>, hclk: u32) -> ! {
             msp.peak_used
         ),
     );
-    if result.is_ok()
+    if uart.is_none() {
+        M8_STATUS.store(0x4d38_5541, Relaxed);
+    } else if result.is_ok()
         && [idle, service, msp]
             .iter()
             .all(|s| s.canary_intact && s.pointer_valid)
