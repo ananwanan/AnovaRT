@@ -227,6 +227,12 @@
           "environment": "Windows x86_64 MSVC host and STM32F103ZET6 cross-build, Rust 1.100.0; board acceptance pending",
           "result": "pass",
           "artifact": "docs/validation/M8-local-2026-11-30.md"
+        },
+        {
+          "commit": "758fc81c5244d125f0581a988714854a6b8d64b6",
+          "environment": "Elite ME V6 STM32F103ZET6, HSE/PLL 72 MHz, No Heap; maintainer UART transcript; commit is the repository reference, flashed ELF unidentified",
+          "result": "pass",
+          "artifact": "docs/validation/M8-hardware-2026-11-30.md"
         }
       ]
     },
