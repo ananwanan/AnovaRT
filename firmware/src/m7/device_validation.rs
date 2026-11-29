@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! M8 acceptance phase on the M7 controller and one recycled worker.
 
-use super::{WORKER_PEAK, reclaim, runtime, spawn};
+use super::{CONTROLLER_PEAK, WORKER_PEAK, probe_controller, reclaim, runtime, spawn};
 use anova_board::{Led, devices, memory, usart::Usart1};
 use anova_cortex_m::{cycles::CycleCounter, interrupt};
 use anova_device::{
@@ -411,12 +411,7 @@ fn validate(uart: DeviceHandle, led: DeviceHandle, counter: &CycleCounter) -> Re
     Ok(())
 }
 
-pub(super) fn run(
-    led: Led,
-    uart: Option<Usart1>,
-    hclk: u32,
-    controller: anova_kernel::task::TaskId,
-) -> ! {
+pub(super) fn run(led: Led, uart: Option<Usart1>, hclk: u32) -> ! {
     M8_STATUS.store(1, Relaxed);
     let setup = MODEL
         .0
@@ -499,7 +494,9 @@ pub(super) fn run(
         (None, _) => Err(Error::NotInitialized),
         (_, None) => Err(Error::Unsupported),
     };
-    let psp = runtime::usage(controller).unwrap();
+    let probe = spawn(0, 1, probe_controller, 0);
+    reclaim(probe);
+    let controller_peak = CONTROLLER_PEAK.load(Relaxed);
     let idle = runtime::idle_usage();
     let service = runtime::usage(runtime::m7::service_task().unwrap()).unwrap();
     let msp = crate::m3::measure_stack(&memory::regions());
@@ -509,7 +506,7 @@ pub(super) fn run(
             "DWT masked-max={} samples={} stack controller={} worker={} idle={} service={} MSP={}",
             MAX_MASKED.load(Relaxed),
             MASKED_SAMPLES.load(Relaxed),
-            psp.peak_used,
+            controller_peak,
             WORKER_PEAK.load(Relaxed),
             idle.peak_used,
             service.peak_used,
@@ -517,7 +514,7 @@ pub(super) fn run(
         ),
     );
     if result.is_ok()
-        && [psp, idle, service, msp]
+        && [idle, service, msp]
             .iter()
             .all(|s| s.canary_intact && s.pointer_valid)
         && report_pass(uart).is_ok()

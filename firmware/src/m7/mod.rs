@@ -555,7 +555,7 @@ extern "C" fn controller(_: u32) {
     interrupt::dmb();
     M7_STATUS.store(0x4d37_5041, Relaxed);
     #[cfg(feature = "m8")]
-    device_validation::run(led, uart, hclk, runtime::current_task().unwrap().unwrap());
+    device_validation::run(led, uart, hclk);
     #[cfg(not(feature = "m8"))]
     let mut led = led;
     #[cfg(not(feature = "m8"))]
