@@ -13,8 +13,8 @@ M9 builds on the accepted M8 device registry and resource manager. The active ta
 | M9.7 | Use GPIO for active buzzers and PWM for passive buzzers. Stop timed beeps using existing kernel timing. |
 | M9.8 | Add the validation image and regression matrix. Record artifact identities, resource use and physical acceptance before marking M9 done. |
 
-PB5 DS0 is the verified active-low output. PE5 DS1 is known from the prior standalone demo, pending confirmation of polarity and M9 use. PA13 and PA14 are reserved for SWD. Keep unknown board routes disabled. Confirm button count, pins, polarity and pulls, ADC header and reference wiring, PWM route and AFIO conflicts, and buzzer type, polarity and drive circuit before adding bindings.
+The [V6 board evidence](../boards/stm32f103ze.md#m9-routes-on-the-photographed-v6-board) identifies the three mechanical button routes, PB8 active buzzer, and PC1 potentiometer via jumper 13. The default image leaves these routes untouched. The ADC bench feature requires operator confirmation of the jumper and analog voltage. Button and buzzer binding still requires electrical measurements. PWM routing and AFIO conflicts still need review.
 
 GPIO gate and configuration RMW use the Cortex-M critical section. Gates are retained on release because other drivers can share the port. The existing M8 DS0 reservation remains the active GPIO binding. EXTI register code programs EXTICR without touching MAPR and acknowledges the owned pending subset of a vector. Vector installation, runtime notification and resource claims remain integration work.
 
-References [STM32F103 high-density datasheet](https://www.st.com/resource/en/datasheet/stm32f103ze.pdf) and [target board notes](../boards/stm32f103ze.md).
+References [STM32F103 high-density datasheet](https://www.st.com/resource/en/datasheet/stm32f103ze.pdf), [RM0008](https://www.st.com/resource/en/reference_manual/rm0008-stm32f103xx-advanced-armbased-32bit-mcus-stmicroelectronics.pdf), and [target board notes](../boards/stm32f103ze.md).
