@@ -41,6 +41,8 @@ pub const SYSTEM_RESERVATIONS: &[Request] = &[
     mmio(0xe000_e000, 0x1000), // System Control Space
     mmio(0xe000_1000, 0x1000), // DWT
     mmio(0x4001_0000, 0x400),  // AFIO, including SWD assignment
+    mmio(0x4001_0800, 0x400),  // GPIOA bank, including SWD pins
+    mmio(0x4001_0c00, 0x400),  // GPIOB bank, including PB5
 ];
 
 pub struct LedDevice(Option<Led>);
