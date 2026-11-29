@@ -64,5 +64,7 @@ and [timer plan](timer/PLAN.md) for the staged implementation.
 
 M8 passed [local verification](validation/M8-local-2026-11-30.md).
 The maintainer supplied [HSE/PLL 72 MHz No Heap UART PASS, DWT and stack data](validation/M8-hardware-2026-11-30.md).
-The exact flashed ELF, three other clock/heap runs and the remaining
+The HSE/PLL 72 MHz TLSF run also passed, with the flashed ELF SHA-256
+and Verify result recorded in the same record. The two HSI runs, the
+HSE/PLL No Heap flashed ELF identity and the remaining
 [bench checks](validation/M8-hardware-template.md) are pending.
