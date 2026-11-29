@@ -219,9 +219,34 @@
       "depends_on": [
         "M7"
       ],
-      "status": "planned",
-      "acceptance": "Registration, capability interfaces and lifecycle; test resource conflicts.",
-      "evidence": []
+      "status": "done",
+      "acceptance": "Verify device registry, exclusive lifecycle, resource transactions, device I/O and concurrency, runtime DWT and stack watermarks, and board reliability across HSI and HSE/PLL with and without TLSF.",
+      "evidence": [
+        {
+          "commit": "3e80807bb58060b91fa4fc6646f79c131bf95a9d",
+          "environment": "Windows x86_64 MSVC host and STM32F103ZET6 cross-build, Rust 1.100.0; board acceptance pending",
+          "result": "pass",
+          "artifact": "docs/validation/M8-local-2026-11-30.md"
+        },
+        {
+          "commit": "758fc81c5244d125f0581a988714854a6b8d64b6",
+          "environment": "Elite ME V6 STM32F103ZET6, HSE/PLL 72 MHz, No Heap; maintainer UART transcript; commit is the repository reference, flashed ELF unidentified",
+          "result": "pass",
+          "artifact": "docs/validation/M8-hardware-2026-11-30.md"
+        },
+        {
+          "commit": "32bf06509b15a51e67c1e041d531dc0768fe223e",
+          "environment": "Elite ME V6 STM32F103ZET6, HSE/PLL 72 MHz TLSF; local SWD program and Verify, ELF hash and COM5 UART capture",
+          "result": "pass",
+          "artifact": "docs/validation/M8-hardware-2026-11-30.md"
+        },
+        {
+          "commit": "2c607c926a63be13eebad79e991cbbe063b81d8e",
+          "environment": "Elite ME V6 STM32F103ZET6; maintainer-confirmed HSI TLSF and No Heap, HSE/PLL No Heap flashed ELF identity, and remaining board reliability checks; commit is the repository reference",
+          "result": "pass",
+          "artifact": "docs/validation/M8-hardware-2026-11-30.md"
+        }
+      ]
     },
     {
       "id": "M9",

@@ -12,7 +12,7 @@ An independent Rust-first embedded real-time kernel, initially implemented only 
 | M5 | Real-time scheduling | M4 | Fixed-priority preemption, five-tick round robin, timed and IRQ waking, and persistent Idle. Verify the million-switch workload and measure latency on both clocks. See the [M5 plan](scheduler/PLAN.md). |
 | M6 | Synchronization | M5 | Mutexes, semaphores and events; verify contention, timeouts and priority inversion. See the [M6 plan](sync/PLAN.md). |
 | M7 | IPC and timers | M6 | Bounded queues and software timers; test full queues, cancellation and tick wraparound. |
-| M8 | Device model | M7 | Registration, capability interfaces and lifecycle; test resource conflicts. |
+| M8 | Device model | M7 | Fixed registration, exclusive lifecycle, capability interfaces and transactional resource claims. Verify LED, USART1, task contention and resource conflicts on the [STM32 acceptance matrix](validation/M8-hardware-template.md). |
 | M9 | Basic peripherals | M8 | GPIO, buttons, EXTI, ADC, PWM and buzzer; verify on hardware. |
 | M10 | Buses and DMA | M9 | SPI, I2C and DMA; test timeouts, errors and buffer lifetimes. |
 | M11 | LCD and touch | M10 | Identify controllers, implement partial drawing and calibration; verify solid colors, text and coordinates. |

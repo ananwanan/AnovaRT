@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["arch/cortex-m", "hal/stm32f1", "bsp/threebluewhale-f103ze", "kernel", "firmware"]
+members = ["arch/cortex-m", "hal/stm32f1", "bsp/threebluewhale-f103ze", "kernel", "firmware", "drivers/core"]
 default-members = ["kernel"]
 
 [workspace.package]

@@ -1,4 +1,17 @@
 [alias]
+m8-build = "build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m8,heap-tlsf --target-dir target/m8"
+m8-run = "run --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m8,heap-tlsf --target-dir target/m8"
+m8-no-heap-build = "build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m8 --target-dir target/m8-no-heap"
+m8-no-heap-run = "run --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m8 --target-dir target/m8-no-heap"
+m8-hsi-console-build = "build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m8,heap-tlsf,confirmed-usart1 --target-dir target/m8-hsi-console"
+m8-hsi-console-run = "run --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m8,heap-tlsf,confirmed-usart1 --target-dir target/m8-hsi-console"
+m8-hsi-console-no-heap-build = "build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m8,confirmed-usart1 --target-dir target/m8-hsi-console-no-heap"
+m8-hsi-console-no-heap-run = "run --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m8,confirmed-usart1 --target-dir target/m8-hsi-console-no-heap"
+m8-board-build = "build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m8,heap-tlsf,confirmed-usart1,confirmed-hse-8mhz --target-dir target/m8-board"
+m8-board-run = "run --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m8,heap-tlsf,confirmed-usart1,confirmed-hse-8mhz --target-dir target/m8-board"
+m8-board-no-heap-build = "build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m8,confirmed-usart1,confirmed-hse-8mhz --target-dir target/m8-board-no-heap"
+m8-board-no-heap-run = "run --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m8,confirmed-usart1,confirmed-hse-8mhz --target-dir target/m8-board-no-heap"
+
 m7-build = "build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m7,heap-tlsf --target-dir target/m7"
 m7-run = "run --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m7,heap-tlsf --target-dir target/m7"
 m7-no-heap-build = "build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m7 --target-dir target/m7-no-heap"

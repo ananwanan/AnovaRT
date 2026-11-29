@@ -108,3 +108,13 @@ stack and the scheduler's blocked-to-ready transition. It dispatches
 callbacks in Thread Mode and budgets one callback per delivered Tick.
 See the [IPC](ipc/OVERVIEW.md) and [timer](timer/OVERVIEW.md) overviews
 for resource limits and transaction boundaries.
+
+## M8 device model
+
+The `drivers/core` crate is portable, allocation-free device metadata and
+capability dispatch. The Elite ME V6 BSP owns pin and register mappings.
+The firmware adapter guards bounded metadata with PRIMASK and loans
+one driver at a time to callbacks outside the critical section. The
+validated M7 scheduler and timer service provide the existing task and
+time services. See the [device overview](device/OVERVIEW.md) and
+[resource contract](device/RESOURCE.md).

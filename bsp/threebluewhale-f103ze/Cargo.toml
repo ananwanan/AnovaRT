@@ -5,8 +5,10 @@ edition.workspace = true
 license.workspace = true
 
 [features]
+device-model = ["dep:anova-device"]
 confirmed-hse-8mhz = []
 confirmed-usart1 = []
 
 [target.thumbv7m-none-eabi.dependencies]
 anova-stm32f1 = { path = "../../hal/stm32f1" }
+anova-device = { path = "../../drivers/core", optional = true }

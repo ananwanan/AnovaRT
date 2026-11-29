@@ -189,6 +189,11 @@ pub fn enable(counter: &CycleCounter) {
     ENABLED.store(true, Relaxed);
 }
 
+#[cfg(feature = "m8")]
+pub fn cycle_time() -> u32 {
+    timing::time()
+}
+
 pub fn stamp() -> Option<u32> {
     ENABLED.load(Relaxed).then(timing::time)
 }

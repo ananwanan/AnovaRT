@@ -6,6 +6,7 @@ version = 4
 name = "anova-board"
 version = "0.1.0"
 dependencies = [
+ "anova-device",
  "anova-stm32f1",
 ]
 
@@ -14,11 +15,16 @@ name = "anova-cortex-m"
 version = "0.1.0"
 
 [[package]]
+name = "anova-device"
+version = "0.1.0"
+
+[[package]]
 name = "anova-firmware"
 version = "0.1.0"
 dependencies = [
  "anova-board",
  "anova-cortex-m",
+ "anova-device",
  "anova-kernel",
 ]
 

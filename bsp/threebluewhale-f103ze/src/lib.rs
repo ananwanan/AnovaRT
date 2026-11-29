@@ -64,6 +64,13 @@ impl Led {
         Self(unsafe { Output::new(Port::B, 5, !DS0_ACTIVE_HIGH) })
     }
 
+    #[cfg(feature = "device-model")]
+    fn release(mut self) {
+        self.set(false);
+        // SAFETY: M8 is the sole GPIOB configuration writer after boot.
+        unsafe { self.0.release() };
+    }
+
     pub fn set(&mut self, on: bool) {
         self.0.set_high(on == DS0_ACTIVE_HIGH);
     }
@@ -71,3 +78,6 @@ impl Led {
 
 #[cfg(target_os = "none")]
 pub mod memory;
+
+#[cfg(all(target_os = "none", feature = "device-model"))]
+pub mod devices;
