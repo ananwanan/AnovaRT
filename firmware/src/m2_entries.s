@@ -19,15 +19,15 @@ m2_external_dispatch:
     beq.w {high_handler}
 .endif
  .if {m9}
-    cmp r0, #22
+    cmp r0, #6
     beq.w m9_exti_irq
-    cmp r0, #25
+    cmp r0, #9
     beq.w m9_exti_irq
-    cmp r0, #26
+    cmp r0, #10
     beq.w m9_exti_irq
-    cmp r0, #39
+    cmp r0, #23
     beq.w m9_exti_irq
-    cmp r0, #56
+    cmp r0, #40
     beq.w m9_exti_irq
 .endif
     b m2_fault_entry

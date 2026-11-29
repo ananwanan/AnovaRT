@@ -26,13 +26,13 @@ static DROPPED: AtomicU32 = AtomicU32::new(0);
 static UNEXPECTED: AtomicU32 = AtomicU32::new(0);
 
 #[unsafe(no_mangle)]
-extern "C" fn m9_exti_irq(exception: u32) {
-    let member = match exception {
-        22 => 0,
-        25 => 3,
-        26 => 4,
-        39 => 5,
-        56 => 10,
+extern "C" fn m9_exti_irq(irq: u32) {
+    let member = match irq {
+        6 => 0,
+        9 => 3,
+        10 => 4,
+        23 => 5,
+        40 => 10,
         _ => return,
     };
     interrupt::critical_section(|| {
