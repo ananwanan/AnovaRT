@@ -151,8 +151,10 @@ pub fn run(led: board::Led) -> ! {
         unsafe { asm!("udf #0", options(noreturn, nostack)) };
     }
 
-    #[cfg(feature = "m5")]
+    #[cfg(all(feature = "m5", not(feature = "m7")))]
     crate::scheduled::run(led, serial, init.clocks.hclk_hz, _memory);
+    #[cfg(feature = "m7")]
+    crate::scheduled::run(led, serial, init.clocks, _memory);
     #[cfg(all(feature = "m4", not(feature = "m5")))]
     crate::m4::run(led, serial, init.clocks.hclk_hz);
     #[cfg(not(feature = "m4"))]

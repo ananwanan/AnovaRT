@@ -5,6 +5,8 @@ edition.workspace = true
 license.workspace = true
 
 [features]
+m9 = ["m8"]
+confirmed-m9-potentiometer = ["m9", "anova-board/confirmed-m9-potentiometer"]
 m8 = ["m7", "dep:anova-device", "anova-board/device-model"]
 m7 = ["m6", "anova-kernel/ipc-timers"]
 m7-test-wrap = ["m7"]

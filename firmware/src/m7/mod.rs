@@ -56,7 +56,7 @@ struct Signals {
 struct Setup {
     led: Led,
     uart: Option<Usart1>,
-    hclk: u32,
+    clocks: anova_board::rcc::Clocks,
     pool: MemoryPool<'static>,
 }
 
@@ -68,7 +68,13 @@ fn signals() -> Signals {
     unsafe { (&raw const SIGNALS).read().unwrap() }
 }
 
-pub fn run(led: Led, mut uart: Option<Usart1>, hclk: u32, pool: MemoryPool<'static>) -> ! {
+pub fn run(
+    led: Led,
+    mut uart: Option<Usart1>,
+    clocks: anova_board::rcc::Clocks,
+    pool: MemoryPool<'static>,
+) -> ! {
+    let hclk = clocks.hclk_hz;
     report(&mut uart, "START");
     let counter = CycleCounter::probe();
     if let Some(counter) = &counter {
@@ -100,7 +106,7 @@ pub fn run(led: Led, mut uart: Option<Usart1>, hclk: u32, pool: MemoryPool<'stat
         (&raw mut SETUP).write(Some(Setup {
             led,
             uart,
-            hclk,
+            clocks,
             pool,
         }));
         let service = &raw mut SERVICE;
@@ -303,9 +309,10 @@ extern "C" fn controller(_: u32) {
     let Setup {
         led,
         mut uart,
-        hclk,
+        clocks,
         pool,
     } = unsafe { (&raw mut SETUP).replace(None).unwrap() };
+    let hclk = clocks.hclk_hz;
     let [
         _,
         _,
@@ -555,7 +562,7 @@ extern "C" fn controller(_: u32) {
     interrupt::dmb();
     M7_STATUS.store(0x4d37_5041, Relaxed);
     #[cfg(feature = "m8")]
-    device_validation::run(led, uart, hclk);
+    device_validation::run(led, uart, clocks);
     #[cfg(not(feature = "m8"))]
     let mut led = led;
     #[cfg(not(feature = "m8"))]

@@ -401,6 +401,21 @@ impl<A> Service<A> {
         self.write(handle, text.as_bytes())
     }
 
+    pub fn sample<D: Device, const N: usize, const R: usize>(
+        &self,
+        handle: DeviceHandle,
+    ) -> Result<u16>
+    where
+        A: Access<D, N, R>,
+    {
+        self.operate(
+            handle.id,
+            Operation::Io(handle.sequence, DeviceCapabilities::ANALOG_INPUT),
+            |driver| driver.analog_input().ok_or(Error::Unsupported)?.sample(),
+        )
+        .map(|(sample, _)| sample)
+    }
+
     pub fn set_high<D: Device, const N: usize, const R: usize>(
         &self,
         handle: DeviceHandle,

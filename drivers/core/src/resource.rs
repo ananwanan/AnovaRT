@@ -9,6 +9,7 @@ pub enum Resource {
     Dma(u16),
     Mmio { start: usize, length: usize },
     ClockGate(u16),
+    AdcPrescaler,
     Timer(u16),
     TimerChannel { timer: u16, channel: u8 },
 }

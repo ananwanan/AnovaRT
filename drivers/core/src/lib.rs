@@ -88,6 +88,7 @@ impl DeviceCapabilities {
     pub const NONE: Self = Self(0);
     pub const CHARACTER: Self = Self(1);
     pub const OUTPUT: Self = Self(2);
+    pub const ANALOG_INPUT: Self = Self(4);
 
     pub const fn union(self, other: Self) -> Self {
         Self(self.0 | other.0)
@@ -130,6 +131,9 @@ pub trait Device {
     fn character(&mut self) -> Option<&mut dyn CharacterDevice> {
         None
     }
+    fn analog_input(&mut self) -> Option<&mut dyn AnalogInput> {
+        None
+    }
     fn output(&mut self) -> Option<&mut dyn OutputPin> {
         None
     }
@@ -147,4 +151,11 @@ pub trait CharacterDevice {
 pub trait OutputPin {
     fn set_high(&mut self) -> Result<()>;
     fn set_low(&mut self) -> Result<()>;
+}
+
+pub mod button;
+pub mod buzzer;
+
+pub trait AnalogInput {
+    fn sample(&mut self) -> Result<u16>;
 }

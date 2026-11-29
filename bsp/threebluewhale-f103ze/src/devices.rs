@@ -168,3 +168,86 @@ pub fn console_info() -> DeviceInfo {
         capabilities: Caps::CHARACTER,
     }
 }
+
+#[cfg(feature = "confirmed-m9-potentiometer")]
+pub mod potentiometer {
+    use super::*;
+    use anova_device::AnalogInput;
+    use anova_stm32f1::{
+        adc::{Adc1, Error as AdcError, SampleTime},
+        gpio::{Pin, Port},
+        rcc::Clocks,
+    };
+
+    pub const REQUESTS: &[Request] = &[
+        Request::exclusive(gpio(2, 1)),
+        Request::shared_gate(4, 1),
+        Request::exclusive(Resource::Peripheral(9)),
+        Request::exclusive(Resource::ClockGate(9)),
+        Request::exclusive(Resource::AdcPrescaler),
+        mmio(0x4001_2400, 0x400),
+    ];
+
+    pub fn info() -> DeviceInfo {
+        DeviceInfo {
+            name: DeviceName::new("pot0").unwrap(),
+            class: DeviceClass::Other,
+            capabilities: Caps::ANALOG_INPUT,
+        }
+    }
+
+    pub struct Potentiometer {
+        clocks: Clocks,
+        adc: Option<Adc1>,
+    }
+
+    impl Potentiometer {
+        /// # Safety
+        /// Register and initialize only under REQUESTS. The operator confirms
+        /// jumper 13 and the full potentiometer swing within the ADC range.
+        pub unsafe fn new(clocks: Clocks) -> Self {
+            Self { clocks, adc: None }
+        }
+    }
+
+    impl Device for Potentiometer {
+        fn init(&mut self) -> Result<()> {
+            if self.adc.is_some() {
+                return Err(Error::InvalidState);
+            }
+            let pin = Pin::new(Port::C, 1).unwrap();
+            // SAFETY: The BSP constructor requires the board check and claims.
+            self.adc = Some(
+                unsafe { Adc1::init(pin, SampleTime::Cycles239_5, self.clocks) }.map_err(error)?,
+            );
+            Ok(())
+        }
+
+        fn deinit(&mut self) -> Result<()> {
+            self.adc = None;
+            Ok(())
+        }
+
+        fn analog_input(&mut self) -> Option<&mut dyn AnalogInput> {
+            Some(self)
+        }
+    }
+
+    impl AnalogInput for Potentiometer {
+        fn sample(&mut self) -> Result<u16> {
+            self.adc
+                .as_mut()
+                .ok_or(Error::NotInitialized)?
+                .sample()
+                .map_err(error)
+        }
+    }
+
+    fn error(error: AdcError) -> Error {
+        match error {
+            AdcError::InvalidClock => Error::InvalidArgument,
+            AdcError::NotReady => Error::NotInitialized,
+            _ => Error::Timeout,
+        }
+    }
+}
