@@ -78,4 +78,6 @@ Historical TIM/PWM and physical button results and remaining reliability
 requirements are in the [hardware matrix](validation/M9-hardware-2026-12-01.md).
 The integrated acceptance image builds in all four clock/heap profiles
 and passed the HSI No Heap UART workload. The other three profiles
-await board execution. See the [local verification record](validation/M9-local-2026-12-01.md).
+await board execution. The maintainer confirmed physical buttons, cold
+boot and detached operation passed. Per-profile details and logs for
+those checks were not supplied. See the [local verification record](validation/M9-local-2026-12-01.md).
