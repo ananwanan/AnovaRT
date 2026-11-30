@@ -8,6 +8,8 @@ license.workspace = true
 device-model = ["dep:anova-device"]
 confirmed-hse-8mhz = []
 confirmed-usart1 = []
+confirmed-m9-potentiometer = ["device-model"]
+m9-button-probe = []
 
 [target.thumbv7m-none-eabi.dependencies]
 anova-stm32f1 = { path = "../../hal/stm32f1" }

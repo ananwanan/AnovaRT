@@ -16,3 +16,18 @@ The MCU data sheet establishes the default pin functions. Continuity, board docu
 Verify LCD controller, resolution, touch controller, bus, other peripherals and pins against schematics, markings or measurements before implementing BSP bindings. Confirm whether original firmware requires backup before flashing.
 
 This board is the only current development, build, flash, debug and hardware acceptance target. See [platform support policy](README.md). Deferred boards do not change the STM32 resource budget or acceptance requirements.
+
+## M9 routes on the photographed V6 board
+
+Maintainer-supplied front and rear photographs identify the PCB as Elite ME V6 SN2308 and the installed MCU as STM32F103ZET6. The following evidence is from the silkscreen. It establishes the labeled routes. Electrical measurements remain part of acceptance.
+
+| Function | Route | Bench confirmation |
+|---|---|---|
+| WKUP | PA0 / EXTI0 | Idle and pressed levels, external bias. |
+| KEY0 | PE4 / EXTI4 | Idle and pressed levels, external bias. |
+| KEY1 | PE3 / EXTI3 | Idle and pressed levels, external bias. |
+| BEEP | PB8, marked as an active buzzer on the front | MCU-side active polarity and safe inactive level. The positive terminal marking is not the MCU-side polarity. |
+| Potentiometer | PC1 via jumper 13 / ADC1_IN11 | Verify jumper 13 connects ADJ to PC1, confirm full wiper swing lies between VREF- and VREF+, and measure the reference span. |
+| DS0 / DS1 | PB5 / PE5 | DS0 has prior active-low validation. DS1 polarity awaits measurement. PB5 is also labeled wireless MOSI. |
+| TPAD | PA1 via jumper 12 | Capacitive touch pad, separate from the three mechanical buttons. |
+| USART1 and SWD | Jumpers 2-3 for ST-Link VCP, 4-5 for SWD | Keep the existing console and SWD assignments. |

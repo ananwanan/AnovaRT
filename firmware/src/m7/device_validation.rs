@@ -27,6 +27,8 @@ const MOCK_REQUESTS: &[Request] = &[Request::exclusive(Resource::Dma(1))];
 const MOCK_NAME: &str = "mock";
 
 enum Driver {
+    #[cfg(feature = "confirmed-m9-potentiometer")]
+    Pot(devices::potentiometer::Potentiometer),
     Led(devices::LedDevice),
     Console(devices::ConsoleDevice),
     Mock {
@@ -40,6 +42,8 @@ impl Device for Driver {
     fn init(&mut self) -> Result<()> {
         match self {
             Self::Led(driver) => driver.init(),
+            #[cfg(feature = "confirmed-m9-potentiometer")]
+            Self::Pot(driver) => driver.init(),
             Self::Console(driver) => driver.init(),
             Self::Mock { init, .. } => *init,
         }
@@ -48,6 +52,8 @@ impl Device for Driver {
     fn deinit(&mut self) -> Result<()> {
         match self {
             Self::Led(driver) => driver.deinit(),
+            #[cfg(feature = "confirmed-m9-potentiometer")]
+            Self::Pot(driver) => driver.deinit(),
             Self::Console(driver) => driver.deinit(),
             Self::Mock { cleanup, .. } => *cleanup,
         }
@@ -67,6 +73,8 @@ impl Device for Driver {
     fn close(&mut self) -> Result<()> {
         match self {
             Self::Led(driver) => driver.close(),
+            #[cfg(feature = "confirmed-m9-potentiometer")]
+            Self::Pot(driver) => driver.close(),
             Self::Console(driver) => driver.close(),
             Self::Mock { .. } => Ok(()),
         }
@@ -75,6 +83,14 @@ impl Device for Driver {
     fn character(&mut self) -> Option<&mut dyn CharacterDevice> {
         match self {
             Self::Console(driver) => driver.character(),
+            _ => None,
+        }
+    }
+
+    #[cfg(feature = "confirmed-m9-potentiometer")]
+    fn analog_input(&mut self) -> Option<&mut dyn anova_device::AnalogInput> {
+        match self {
+            Self::Pot(driver) => driver.analog_input(),
             _ => None,
         }
     }
@@ -414,7 +430,8 @@ fn validate(uart: DeviceHandle, led: DeviceHandle, counter: &CycleCounter) -> Re
     Ok(())
 }
 
-pub(super) fn run(led: Led, uart: Option<Usart1>, hclk: u32) -> ! {
+pub(super) fn run(led: Led, uart: Option<Usart1>, clocks: anova_board::rcc::Clocks) -> ! {
+    let hclk = clocks.hclk_hz;
     M8_STATUS.store(1, Relaxed);
     let setup = MODEL
         .0
@@ -532,6 +549,21 @@ pub(super) fn run(led: Led, uart: Option<Usart1>, hclk: u32) -> ! {
         );
         M8_STATUS.store(0x4d38_4641, Relaxed);
     }
+    #[cfg(feature = "confirmed-m9-potentiometer")]
+    match validate_adc(clocks) {
+        Ok((low, high)) => report_m9(
+            uart,
+            format_args!("[ADC] PASS RAW_MIN={low} RAW_MAX={high} BENCH_COMPARISON=PENDING"),
+        ),
+        Err(error) => report_m9(uart, format_args!("[ADC] FAIL {error:?}")),
+    }
+    #[cfg(all(feature = "m9", not(feature = "confirmed-m9-potentiometer")))]
+    report_m9(uart, format_args!("[ADC] SKIPPED_UNCONFIRMED"));
+    #[cfg(feature = "m9")]
+    report_m9(
+        uart,
+        format_args!("[BUTTON] PHYSICAL_INPUT_PENDING [BUZZER][PWM][TIM] PENDING"),
+    );
     loop {
         MODEL.set_high(led_handle, false).unwrap();
         runtime::sleep_ticks(500).unwrap();
@@ -543,4 +575,82 @@ pub(super) fn run(led: Led, uart: Option<Usart1>, hclk: u32) -> ! {
 fn report_pass(uart: Option<DeviceHandle>) -> fmt::Result {
     use fmt::Write;
     writeln!(Writer(uart.ok_or(fmt::Error)?), "[M8] PASS\r")
+}
+
+#[cfg(feature = "m9")]
+fn report_m9(uart: Option<DeviceHandle>, args: fmt::Arguments<'_>) {
+    use fmt::Write;
+    if let Some(handle) = uart {
+        let _ = writeln!(Writer(handle), "[M9]{args}\r");
+    }
+}
+
+#[cfg(feature = "confirmed-m9-potentiometer")]
+fn validate_adc(clocks: anova_board::rcc::Clocks) -> Result<(u16, u16)> {
+    use devices::potentiometer as pot;
+    // SAFETY: The feature represents operator confirmation of jumper 13,
+    // valid analog voltage and the safe idle state. The registry owns claims.
+    let driver = Driver::Pot(unsafe { pot::Potentiometer::new(clocks) });
+    let id = MODEL
+        .0
+        .with(|table| table.register(pot::info(), driver, pot::REQUESTS))??;
+    let result = MODEL.init(id).and_then(|()| {
+        let handle = MODEL.open(id)?;
+        let readings = (|| {
+            let mut low = 4095;
+            let mut high = 0;
+            for _ in 0..128 {
+                let raw = MODEL.sample(handle)?;
+                check(raw <= 4095)?;
+                low = low.min(raw);
+                high = high.max(raw);
+                runtime::sleep_ticks(10).map_err(|_| Error::Io)?;
+            }
+            Ok((low, high))
+        })();
+        MODEL.close(handle)?;
+        readings
+    });
+    if MODEL.0.with(|table| table.get_state(id))?? == DeviceState::Initialized {
+        MODEL.deinit(id)?;
+    }
+    unregister(id)?;
+    result
+}
+
+#[cfg(feature = "m9")]
+pub(super) fn validate_exti() -> core::result::Result<u32, super::exti_validation::Failure> {
+    use super::exti_validation::Failure;
+
+    const REQUESTS: &[Request] = &[
+        Request::exclusive(Resource::ExtiLine(0)),
+        Request::exclusive(Resource::ExtiLine(3)),
+        Request::exclusive(Resource::ExtiLine(4)),
+        Request::exclusive(Resource::ExtiLine(5)),
+        Request::exclusive(Resource::ExtiLine(6)),
+        Request::exclusive(Resource::ExtiLine(10)),
+        Request::exclusive(Resource::ExtiLine(11)),
+        Request::exclusive(Resource::Interrupt(22)),
+        Request::exclusive(Resource::Interrupt(25)),
+        Request::exclusive(Resource::Interrupt(26)),
+        Request::exclusive(Resource::Interrupt(39)),
+        Request::exclusive(Resource::Interrupt(56)),
+    ];
+    let id = MODEL
+        .0
+        .with(|table| table.register(mock_info("exti-test"), mock(), REQUESTS))
+        .and_then(core::convert::identity)
+        .map_err(|error| Failure::Device("register", error))?;
+    let result = MODEL
+        .init(id)
+        .map_err(|error| Failure::Device("init", error))
+        .and_then(|()| {
+            let result = super::exti_validation::validate();
+            MODEL
+                .deinit(id)
+                .map_err(|error| Failure::Device("deinit", error))?;
+            result
+        });
+    unregister(id).map_err(|error| Failure::Device("unregister", error))?;
+    result
 }

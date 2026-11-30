@@ -18,6 +18,95 @@ const fn mmio(start: usize, length: usize) -> Request {
 
 pub const LED_REQUESTS: &[Request] = &[Request::exclusive(gpio(1, 5)), Request::shared_gate(3, 1)];
 
+pub const BEEP_REQUESTS: &[Request] = &[Request::exclusive(gpio(1, 8)), Request::shared_gate(3, 1)];
+
+pub const TIM4_REQUESTS: &[Request] = &[
+    Request::exclusive(Resource::Timer(4)),
+    Request::exclusive(Resource::Interrupt(30 + 16)),
+    mmio(0x4000_0800, 0x400),
+];
+
+/// The default, non-remapped TIM4_CH1 pin.
+pub struct Tim4Output(anova_stm32f1::gpio::Gpio);
+
+impl Tim4Output {
+    /// # Safety
+    /// Own PB6, verify the board connection and safe push-pull operation, and
+    /// ensure TIM4 is in its default remap and already drives inactive low.
+    pub unsafe fn init() -> Self {
+        use anova_stm32f1::gpio::{Gpio, Mode, Pin, Port, Speed};
+        let pin = Pin::new(Port::B, 6).unwrap();
+        // SAFETY: GPIO route ownership and inactive level are verified by the caller.
+        Self(unsafe { Gpio::configure(pin, Mode::AlternatePushPull(Speed::Mhz2, false)) })
+    }
+
+    pub fn park_low(self) {
+        use anova_stm32f1::gpio::{Mode, Speed};
+        // SAFETY: The confirmed board route permits push-pull inactive low.
+        unsafe { self.0.release(Mode::PushPull(Speed::Mhz2, false)) };
+    }
+}
+
+/// The active buzzer control line on the Elite ME V6.
+pub struct ActiveBuzzer(anova_stm32f1::gpio::Output);
+
+impl ActiveBuzzer {
+    /// # Safety
+    /// Own PB8 and keep its gate available. Verify that push-pull operation
+    /// and the supplied inactive level are safe for the board's buzzer stage.
+    pub unsafe fn init(inactive_high: bool) -> Self {
+        use anova_stm32f1::gpio::{Output, Port};
+        // SAFETY: The caller verified the board route and owns the pin.
+        Self(unsafe { Output::new(Port::B, 8, inactive_high) })
+    }
+}
+
+impl OutputPin for ActiveBuzzer {
+    fn set_low(&mut self) -> Result<()> {
+        self.0.set_high(false);
+        Ok(())
+    }
+
+    fn set_high(&mut self) -> Result<()> {
+        self.0.set_high(true);
+        Ok(())
+    }
+}
+
+/// Passive buzzer adapter for an operator-verified TIM4 channel 1 route.
+pub struct PwmTone {
+    timer: crate::timer::Tim4,
+    clock_hz: u32,
+}
+
+impl PwmTone {
+    /// # Safety
+    /// Own and configure the GPIO route and verify that it can safely be
+    /// driven at the supplied timer clock and all requested tone settings.
+    /// Keep the route exclusively owned until this adapter is dropped.
+    pub unsafe fn new(timer: crate::timer::Tim4, clock_hz: u32) -> Self {
+        Self { timer, clock_hz }
+    }
+}
+
+impl anova_device::buzzer::ToneOutput for PwmTone {
+    fn start(&mut self, tone: anova_device::buzzer::Tone, active_high: bool) -> Result<()> {
+        use crate::timer::{Duty, Period};
+        let period =
+            Period::for_hz(self.clock_hz, tone.frequency_hz).ok_or(Error::InvalidArgument)?;
+        let duty = Duty::from_basis_points(period.reload, tone.duty_basis_points)
+            .ok_or(Error::InvalidArgument)?;
+        // SAFETY: The constructor requires a verified output route and ownership.
+        unsafe { self.timer.start_pwm(period, duty, active_high) };
+        Ok(())
+    }
+
+    fn stop(&mut self, _active_high: bool) -> Result<()> {
+        self.timer.stop_pwm();
+        Ok(())
+    }
+}
+
 /// The USART remains configured for terminal diagnostics after logical deinit.
 pub const CONSOLE_RESERVATIONS: &[Request] = &[
     Request::exclusive(gpio(0, 9)),
@@ -166,5 +255,88 @@ pub fn console_info() -> DeviceInfo {
         name: DeviceName::new("uart0").unwrap(),
         class: DeviceClass::Character,
         capabilities: Caps::CHARACTER,
+    }
+}
+
+#[cfg(feature = "confirmed-m9-potentiometer")]
+pub mod potentiometer {
+    use super::*;
+    use anova_device::AnalogInput;
+    use anova_stm32f1::{
+        adc::{Adc1, Error as AdcError, SampleTime},
+        gpio::{Pin, Port},
+        rcc::Clocks,
+    };
+
+    pub const REQUESTS: &[Request] = &[
+        Request::exclusive(gpio(2, 1)),
+        Request::shared_gate(4, 1),
+        Request::exclusive(Resource::Peripheral(9)),
+        Request::exclusive(Resource::ClockGate(9)),
+        Request::exclusive(Resource::AdcPrescaler),
+        mmio(0x4001_2400, 0x400),
+    ];
+
+    pub fn info() -> DeviceInfo {
+        DeviceInfo {
+            name: DeviceName::new("pot0").unwrap(),
+            class: DeviceClass::Other,
+            capabilities: Caps::ANALOG_INPUT,
+        }
+    }
+
+    pub struct Potentiometer {
+        clocks: Clocks,
+        adc: Option<Adc1>,
+    }
+
+    impl Potentiometer {
+        /// # Safety
+        /// Register and initialize only under REQUESTS. The operator confirms
+        /// jumper 13 and the full potentiometer swing within the ADC range.
+        pub unsafe fn new(clocks: Clocks) -> Self {
+            Self { clocks, adc: None }
+        }
+    }
+
+    impl Device for Potentiometer {
+        fn init(&mut self) -> Result<()> {
+            if self.adc.is_some() {
+                return Err(Error::InvalidState);
+            }
+            let pin = Pin::new(Port::C, 1).unwrap();
+            // SAFETY: The BSP constructor requires the board check and claims.
+            self.adc = Some(
+                unsafe { Adc1::init(pin, SampleTime::Cycles239_5, self.clocks) }.map_err(error)?,
+            );
+            Ok(())
+        }
+
+        fn deinit(&mut self) -> Result<()> {
+            self.adc = None;
+            Ok(())
+        }
+
+        fn analog_input(&mut self) -> Option<&mut dyn AnalogInput> {
+            Some(self)
+        }
+    }
+
+    impl AnalogInput for Potentiometer {
+        fn sample(&mut self) -> Result<u16> {
+            self.adc
+                .as_mut()
+                .ok_or(Error::NotInitialized)?
+                .sample()
+                .map_err(error)
+        }
+    }
+
+    fn error(error: AdcError) -> Error {
+        match error {
+            AdcError::InvalidClock => Error::InvalidArgument,
+            AdcError::NotReady => Error::NotInitialized,
+            _ => Error::Timeout,
+        }
     }
 }

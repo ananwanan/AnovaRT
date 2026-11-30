@@ -254,7 +254,7 @@
       "depends_on": [
         "M8"
       ],
-      "status": "planned",
+      "status": "in_progress",
       "acceptance": "GPIO, buttons, EXTI, ADC, PWM and buzzer; verify on hardware.",
       "evidence": []
     },

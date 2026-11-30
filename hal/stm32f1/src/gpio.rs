@@ -6,19 +6,88 @@ use crate::mmio;
 #[cfg(target_os = "none")]
 const RCC_APB2ENR: usize = 0x4002_1018;
 
-#[cfg(target_os = "none")]
-#[derive(Clone, Copy)]
+/// GPIO banks present on STM32F103ZET6.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(u8)]
 pub enum Port {
+    A,
     B,
+    C,
+    D,
     E,
+    F,
+    G,
 }
 
-#[cfg(target_os = "none")]
 impl Port {
+    pub const fn index(self) -> u8 {
+        self as u8
+    }
+
+    #[cfg(target_os = "none")]
     fn registers(self) -> (usize, u32) {
+        (
+            0x4001_0800 + usize::from(self.index()) * 0x400,
+            1 << (self.index() + 2),
+        )
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Pin {
+    port: Port,
+    number: u8,
+}
+
+impl Pin {
+    pub const fn new(port: Port, number: u8) -> Option<Self> {
+        if number < 16 {
+            Some(Self { port, number })
+        } else {
+            None
+        }
+    }
+
+    pub const fn port(self) -> Port {
+        self.port
+    }
+    pub const fn number(self) -> u8 {
+        self.number
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(u8)]
+pub enum Speed {
+    Mhz2 = 2,
+    Mhz10 = 1,
+    Mhz50 = 3,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Mode {
+    Analog,
+    Floating,
+    PullUp,
+    PullDown,
+    PushPull(Speed, bool),
+    OpenDrain(Speed, bool),
+    AlternatePushPull(Speed, bool),
+    AlternateOpenDrain(Speed, bool),
+}
+
+impl Mode {
+    // The optional latch value is written before switching the configuration.
+    const fn configuration(self) -> (u32, Option<bool>) {
         match self {
-            Self::B => (0x4001_0c00, 1 << 3),
-            Self::E => (0x4001_1800, 1 << 6),
+            Self::Analog => (0, None),
+            Self::Floating => (4, None),
+            Self::PullUp => (8, Some(true)),
+            Self::PullDown => (8, Some(false)),
+            Self::PushPull(speed, high) => (speed as u32, Some(high)),
+            Self::OpenDrain(speed, high) => (4 | speed as u32, Some(high)),
+            Self::AlternatePushPull(speed, high) => (8 | speed as u32, Some(high)),
+            Self::AlternateOpenDrain(speed, high) => (12 | speed as u32, Some(high)),
         }
     }
 }
@@ -31,67 +100,133 @@ const fn bsrr(pin: u8, high: bool) -> u32 {
     1 << (pin as u32 + if high { 0 } else { 16 })
 }
 
-/// A configured STM32F103 GPIO output.
+/// An exclusively owned and configured GPIO pin.
 #[cfg(target_os = "none")]
-pub struct Output {
-    base: usize,
-    pin: u8,
+pub struct Gpio(Pin);
+
+#[cfg(target_os = "none")]
+impl Gpio {
+    /// # Safety
+    /// The caller owns the pin, has verified the selected mode and initial
+    /// level on this board, and keeps the shared port clock available. Never
+    /// reconfigure the pin or its latch from NMI, HardFault, or DMA.
+    pub unsafe fn configure(pin: Pin, mode: Mode) -> Self {
+        let (base, clock) = pin.port.registers();
+        let (offset, shift) = config_field(pin.number);
+        let (field, initial) = mode.configuration();
+        anova_cortex_m::interrupt::critical_section(|| {
+            // SAFETY: The validated pin selects aligned STM32F1 registers.
+            // The single-core mask protects RCC/CR RMW against configurable IRQs.
+            unsafe {
+                mmio::write(RCC_APB2ENR, mmio::read(RCC_APB2ENR) | clock);
+                let _ = mmio::read(RCC_APB2ENR);
+                if let Some(high) = initial {
+                    mmio::write(base + 0x10, bsrr(pin.number, high));
+                }
+                let address = base + offset;
+                mmio::write(
+                    address,
+                    (mmio::read(address) & !(0xf << shift)) | (field << shift),
+                );
+            }
+        });
+        Self(pin)
+    }
+
+    pub fn input_high(&self) -> bool {
+        self.read_bit(0x08)
+    }
+
+    pub fn latch_high(&self) -> bool {
+        self.read_bit(0x0c)
+    }
+
+    fn read_bit(&self, offset: usize) -> bool {
+        // SAFETY: The owned pin's port is clocked and each caller supplies IDR or ODR.
+        unsafe { mmio::read(self.0.port.registers().0 + offset) & (1 << self.0.number) != 0 }
+    }
+
+    /// Change the owned pin's output latch with a single BSRR write.
+    pub fn set_high(&mut self, high: bool) {
+        // SAFETY: The pin and port clock remain owned throughout this access.
+        unsafe { mmio::write(self.0.port.registers().0 + 0x10, bsrr(self.0.number, high)) }
+    }
+
+    /// Serialize the latch read and BSRR write against tasks and configurable IRQs.
+    pub fn toggle(&mut self) {
+        anova_cortex_m::interrupt::critical_section(|| self.set_high(!self.latch_high()));
+    }
+
+    /// Restore a board-approved idle configuration before releasing the claim.
+    ///
+    /// # Safety
+    /// The caller must confirm that the supplied idle mode is safe on the PCB.
+    pub unsafe fn release(self, idle: Mode) {
+        // SAFETY: Ownership is retained until return and the caller verifies idle.
+        let _ = unsafe { Self::configure(self.0, idle) };
+    }
 }
+
+/// Compatibility wrapper for the existing board LED.
+#[cfg(target_os = "none")]
+pub struct Output(Gpio);
 
 #[cfg(target_os = "none")]
 impl Output {
-    /// Enable the port clock and configure a 2 MHz push-pull output.
-    ///
     /// # Safety
-    ///
-    /// Call only on STM32F103 hardware, with a pin verified for output on the board.
-    /// The caller must own the pin and serialize RCC and GPIO configuration writes.
-    /// Keep the port clock enabled and the pin configured while this value is used.
+    /// The caller owns this pin and verifies 2 MHz push-pull output on the board.
     pub unsafe fn new(port: Port, pin: u8, initial_high: bool) -> Self {
-        assert!(pin < 16);
-        let (base, clock) = port.registers();
-        let (offset, shift) = config_field(pin);
-        // SAFETY: These aligned registers are defined by RM0008. The caller
-        // serializes the read-modify-writes. Read back the clock enable before
-        // accessing GPIO, and preload ODR via BSRR before enabling the output.
-        unsafe {
-            mmio::write(RCC_APB2ENR, mmio::read(RCC_APB2ENR) | clock);
-            let _ = mmio::read(RCC_APB2ENR);
-            mmio::write(base + 0x10, bsrr(pin, initial_high));
-            let config = mmio::read(base + offset);
-            mmio::write(
-                base + offset,
-                (config & !(0xf << shift)) | (0b0010 << shift),
-            );
-        }
-        Self { base, pin }
+        // SAFETY: The caller guarantees ownership and validates the board mode.
+        Self(unsafe {
+            Gpio::configure(
+                Pin::new(port, pin).unwrap(),
+                Mode::PushPull(Speed::Mhz2, initial_high),
+            )
+        })
     }
 
-    /// Put the owned pin into floating input mode and keep the port gate enabled.
-    ///
     /// # Safety
-    /// The caller must serialize GPIO configuration writes for this port.
+    /// The board must permit floating input when the output is released.
     pub unsafe fn release(self) {
-        let (offset, shift) = config_field(self.pin);
-        // SAFETY: The clock and pin are still owned and the caller serializes
-        // the configuration RMW. Floating input is the reset configuration.
-        unsafe {
-            let address = self.base + offset;
-            let config = mmio::read(address);
-            mmio::write(address, (config & !(0xf << shift)) | (0b0100 << shift));
-        }
+        // SAFETY: The caller verifies that the floating reset mode is safe.
+        unsafe { self.0.release(Mode::Floating) };
     }
 
     pub fn set_high(&mut self, high: bool) {
-        // SAFETY: Construction establishes pin ownership and GPIO clock state.
-        // A single BSRR write changes only this pin's output latch.
-        unsafe { mmio::write(self.base + 0x10, bsrr(self.pin, high)) }
+        self.0.set_high(high);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn validates_pin_boundaries_and_encodes_modes() {
+        assert_eq!(Pin::new(Port::G, 15).unwrap().number(), 15);
+        assert_eq!(Pin::new(Port::A, 16), None);
+        assert_eq!(Port::G.index(), 6);
+        assert_eq!(Mode::Analog.configuration(), (0, None));
+        assert_eq!(Mode::Floating.configuration(), (4, None));
+        assert_eq!(Mode::PullUp.configuration(), (8, Some(true)));
+        assert_eq!(Mode::PullDown.configuration(), (8, Some(false)));
+        assert_eq!(
+            Mode::PushPull(Speed::Mhz2, true).configuration(),
+            (2, Some(true))
+        );
+        assert_eq!(
+            Mode::OpenDrain(Speed::Mhz10, false).configuration(),
+            (5, Some(false))
+        );
+        assert_eq!(
+            Mode::AlternatePushPull(Speed::Mhz50, false).configuration(),
+            (11, Some(false))
+        );
+        assert_eq!(
+            Mode::AlternateOpenDrain(Speed::Mhz2, true).configuration(),
+            (14, Some(true))
+        );
+    }
 
     #[test]
     fn selects_low_and_high_configuration_words() {

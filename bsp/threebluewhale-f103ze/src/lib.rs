@@ -5,7 +5,7 @@
 use anova_stm32f1::gpio::{Output, Port};
 
 #[cfg(target_os = "none")]
-pub use anova_stm32f1::{irq, rcc, usart};
+pub use anova_stm32f1::{exti, irq, rcc, timer, usart};
 
 pub const NAME: &str = "Three Blue Whales Elite ME V6";
 pub const MCU: &str = "STM32F103ZET6 / Cortex-M3";
@@ -50,6 +50,36 @@ const DS0_ACTIVE_HIGH: bool = false;
 /// The Elite ME V6 DS0 LED on PB5.
 #[cfg(target_os = "none")]
 pub struct Led(Output);
+
+/// Raw levels in WKUP, KEY0, KEY1 order on the Elite ME V6.
+#[cfg(all(target_os = "none", feature = "m9-button-probe"))]
+pub struct ButtonInputs([anova_stm32f1::gpio::Gpio; 3]);
+
+#[cfg(all(target_os = "none", feature = "m9-button-probe"))]
+impl ButtonInputs {
+    /// # Safety
+    /// Own PA0, PE4 and PE3, their EXTI mappings and their NVIC vectors.
+    /// Keep the GPIO port clocks enabled. Routes are returned masked.
+    pub unsafe fn init() -> (Self, [exti::Exti; 3]) {
+        use anova_stm32f1::gpio::{Gpio, Mode, Pin};
+
+        let pins = [(Port::A, 0), (Port::E, 4), (Port::E, 3)]
+            .map(|(port, number)| Pin::new(port, number).unwrap());
+        let modes = [Mode::PullDown, Mode::PullUp, Mode::PullUp];
+        let inputs = core::array::from_fn(|i| {
+            // SAFETY: The caller owns these pins. The board probe verified
+            // the idle levels and polarity with the selected weak pulls.
+            unsafe { Gpio::configure(pins[i], modes[i]) }
+        });
+        // SAFETY: The caller owns the EXTI lines and the GPIO inputs are configured.
+        let routes = pins.map(|pin| unsafe { exti::Exti::configure(pin, exti::Edge::Both) });
+        (Self(inputs), routes)
+    }
+
+    pub fn levels(&self) -> [bool; 3] {
+        core::array::from_fn(|index| self.0[index].input_high())
+    }
+}
 
 #[cfg(target_os = "none")]
 impl Led {

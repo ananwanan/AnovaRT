@@ -1,0 +1,17 @@
+# M9 ADC bench procedure
+
+The V6 rear silkscreen labels jumper 13 as the link between potentiometer ADJ and PC1. PC1 maps to ADC1_IN11. With power off, verify jumper placement. Before enabling the bench feature, measure the wiper swing relative to board ground and verify it stays within the actual VREF- to VREF+ interval. Measure the reference span separately. Use the board potentiometer and a high-impedance meter.
+
+The feature registers pot0 with exclusive PC1, ADC1 and shared-ADC-prescaler claims. ADC1 selects PCLK2 /2 at 8 MHz or /6 at 72 MHz, uses a 239.5-cycle sample time, and bounds each reset calibration, calibration and conversion poll. Timeout powers ADC1 down; deinit releases the pin and restores the previous prescaler. Reinitialize after conversion timeout.
+
+After operator confirmation for overwriting Flash, run from PowerShell in the repository root. Select HSI or the verified HSE crystal, and add heap-tlsf for TLSF.
+
+```powershell
+$features = 'm9,confirmed-usart1,confirmed-m9-potentiometer'
+cargo build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features $features --target-dir target/m9-hsi-no-heap
+cargo run --locked --release --target thumbv7m-none-eabi -p anova-firmware --features $features --target-dir target/m9-hsi-no-heap
+```
+
+Monitor the verified ST-Link virtual COM port at 115200 8N1. After M8 validation, the image takes 128 ADC samples with a 10-tick sleep between samples. A successful sequence prints [M9][ADC] PASS with RAW_MIN and RAW_MAX and BENCH_COMPARISON=PENDING. This is a firmware self-check. Capture the ELF hash, measured reference, raw data and meter voltages for hardware acceptance. Repeat at fixed low, middle and high positions; estimate the wiper voltage from raw times the measured reference span divided by 4095. Use the measured VREF- offset where applicable. If the readings stay constant while the knob moves, check jumper 13, ADJ-to-PC1 continuity and wiper voltage before rerunning.
+
+The default m9 image omits potentiometer setup and reports SKIPPED_UNCONFIRMED when the confirmed console is enabled.
