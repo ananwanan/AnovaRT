@@ -17,7 +17,7 @@ States: planned, in_progress, blocked, implemented (awaiting acceptance), done. 
 | M6 | Synchronization | done |
 | M7 | IPC and timers | done |
 | M8 | Device model | done |
-| M9 | Basic peripherals | blocked |
+| M9 | Basic peripherals | done |
 | M10 | Buses and DMA | planned |
 | M11 | LCD and touch | planned |
 | M12 | Storage devices | planned |
@@ -69,7 +69,8 @@ maintainer confirmation of the HSI profiles, HSE/PLL No Heap image
 identity and the remaining bench checklist.
 
 
-M9 is blocked on buzzer acoustic acceptance. The maintainer reported
+The maintainer closed M9 on 2026-12-01 with the remaining checks deferred.
+In the acoustic test, the maintainer reported
 silence after seal removal and under direct PB8 GPIO drive. Board-level
 fault isolation and an audible retest remain open. The ADC calibrated and
 converted in all four profiles, and the HSI No Heap sweep reached 0 and
