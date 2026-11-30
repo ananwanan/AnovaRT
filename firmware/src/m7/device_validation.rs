@@ -619,7 +619,9 @@ fn validate_adc(clocks: anova_board::rcc::Clocks) -> Result<(u16, u16)> {
 }
 
 #[cfg(feature = "m9")]
-pub(super) fn validate_exti() -> Result<u32> {
+pub(super) fn validate_exti() -> core::result::Result<u32, super::exti_validation::Failure> {
+    use super::exti_validation::Failure;
+
     const REQUESTS: &[Request] = &[
         Request::exclusive(Resource::ExtiLine(0)),
         Request::exclusive(Resource::ExtiLine(3)),
@@ -636,12 +638,19 @@ pub(super) fn validate_exti() -> Result<u32> {
     ];
     let id = MODEL
         .0
-        .with(|table| table.register(mock_info("exti-test"), mock(), REQUESTS))??;
-    let result = MODEL.init(id).and_then(|()| {
-        let result = super::exti_validation::validate();
-        MODEL.deinit(id)?;
-        result
-    });
-    unregister(id)?;
+        .with(|table| table.register(mock_info("exti-test"), mock(), REQUESTS))
+        .and_then(core::convert::identity)
+        .map_err(|error| Failure::Device("register", error))?;
+    let result = MODEL
+        .init(id)
+        .map_err(|error| Failure::Device("init", error))
+        .and_then(|()| {
+            let result = super::exti_validation::validate();
+            MODEL
+                .deinit(id)
+                .map_err(|error| Failure::Device("deinit", error))?;
+            result
+        });
+    unregister(id).map_err(|error| Failure::Device("unregister", error))?;
     result
 }

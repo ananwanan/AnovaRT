@@ -6,6 +6,11 @@ license.workspace = true
 
 [features]
 m9 = ["m8"]
+m9-tim-probe = ["m9", "confirmed-usart1"]
+confirmed-m9-pwm-pb6 = ["m9-tim-probe"]
+confirmed-m9-beep-active-high = ["m9-tim-probe"]
+confirmed-m9-beep-active-low = ["m9-tim-probe"]
+m9-button-probe = ["m9", "confirmed-usart1", "anova-board/m9-button-probe"]
 confirmed-m9-potentiometer = ["m9", "anova-board/confirmed-m9-potentiometer"]
 m8 = ["m7", "dep:anova-device", "anova-board/device-model"]
 m7 = ["m6", "anova-kernel/ipc-timers"]

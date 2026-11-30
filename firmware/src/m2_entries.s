@@ -27,6 +27,8 @@ m2_external_dispatch:
     beq.w m9_exti_irq
     cmp r0, #23
     beq.w m9_exti_irq
+    cmp r0, #30
+    beq.w m9_tim4_irq
     cmp r0, #40
     beq.w m9_exti_irq
 .endif

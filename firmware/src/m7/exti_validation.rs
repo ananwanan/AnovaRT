@@ -3,9 +3,10 @@
 
 use anova_board::exti::{Exti, Line, take_pending};
 use anova_cortex_m::{interrupt, nvic::Priority};
-use anova_device::{DeviceError, Result};
+use anova_device::{DeviceError, button::ButtonEvent};
 use core::{
     cell::Cell,
+    fmt,
     sync::atomic::{AtomicU32, Ordering::Relaxed},
 };
 
@@ -24,6 +25,61 @@ unsafe impl Sync for Route {}
 static ROUTE: Route = Route(Cell::new(None));
 static DROPPED: AtomicU32 = AtomicU32::new(0);
 static UNEXPECTED: AtomicU32 = AtomicU32::new(0);
+
+#[cfg(feature = "m9-button-probe")]
+pub(super) static BUTTON_EDGES: AtomicU32 = AtomicU32::new(0);
+
+pub(super) enum Failure {
+    Device(&'static str, DeviceError),
+    Queue(&'static str, Error),
+    Sleep(&'static str, runtime::Error),
+    Receive(&'static str, u8, Error),
+    Line(&'static str, u8, u8),
+    Shared { drops: u32, pending: bool },
+    MaskedPending,
+    Button(u8, &'static str, Option<ButtonEvent>, Option<ButtonEvent>),
+    Drain(u32, core::result::Result<[u8; 32], Error>),
+}
+
+impl fmt::Display for Failure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Device(stage, error) => write!(f, "stage={stage} error={error:?}"),
+            Self::Queue(stage, error) => write!(f, "stage={stage} error={error:?}"),
+            Self::Sleep(stage, error) => write!(f, "stage={stage} sleep={error:?}"),
+            Self::Receive(stage, line, error) => {
+                write!(f, "stage={stage} line={line} receive={error:?}")
+            }
+            Self::Line(stage, expected, actual) => {
+                write!(
+                    f,
+                    "stage={stage} expected_line={expected} actual_line={actual}"
+                )
+            }
+            Self::Shared { drops, pending } => {
+                write!(
+                    f,
+                    "stage=shared expected_drops=1 drops={drops} line6_pending={pending}"
+                )
+            }
+            Self::MaskedPending => f.write_str("stage=masked line5_pending=true expected=false"),
+            Self::Button(line, stage, expected, actual) => {
+                write!(
+                    f,
+                    "stage={stage} line={line} expected={expected:?} actual={actual:?}"
+                )
+            }
+            Self::Drain(unexpected, queued) => {
+                write!(
+                    f,
+                    "stage=drain unexpected_isr_errors={unexpected} queue={queued:?}"
+                )
+            }
+        }
+    }
+}
+
+type Result<T> = core::result::Result<T, Failure>;
 
 #[unsafe(no_mangle)]
 extern "C" fn m9_exti_irq(irq: u32) {
@@ -54,33 +110,56 @@ extern "C" fn m9_exti_irq(irq: u32) {
                     }
                 }
             }
+        } else {
+            #[cfg(feature = "m9-button-probe")]
+            {
+                const BUTTON_LINES: u16 = (1 << 0) | (1 << 3) | (1 << 4);
+                // SAFETY: The physical probe owns these routes and enables
+                // them only after the software validation releases the queue.
+                let pending = unsafe { take_pending(Line::new(member).unwrap(), BUTTON_LINES) };
+                BUTTON_EDGES.fetch_or(u32::from(pending), Relaxed);
+            }
         }
     });
 }
 
-fn expect_line(queue: Queue, line: u8) -> Result<()> {
+fn expect_line(queue: Queue, stage: &'static str, line: u8) -> Result<()> {
     let message = queue
         .receive(Timeout::Ticks(50))
-        .map_err(|_| DeviceError::Timeout)?;
-    (message[0] == line).then_some(()).ok_or(DeviceError::Io)
+        .map_err(|error| Failure::Receive(stage, line, error))?;
+    (message[0] == line)
+        .then_some(())
+        .ok_or(Failure::Line(stage, line, message[0]))
 }
 
 fn exercise_button(queue: Queue, route: &mut Exti, line: u8) -> Result<()> {
-    use anova_device::button::{Button, ButtonEvent};
+    use anova_device::button::Button;
 
     const DEBOUNCE: u32 = 20;
-    let mut button = Button::new(true, DEBOUNCE, false, crate::m2::ticks())?;
+    let mut button = Button::new(true, DEBOUNCE, false, crate::m2::ticks())
+        .map_err(|error| Failure::Device("button-init", error))?;
     for (level, expected) in [(true, ButtonEvent::Pressed), (false, ButtonEvent::Released)] {
         route.trigger();
-        expect_line(queue, line)?;
+        expect_line(queue, "button-trigger", line)?;
         button.observe(level, crate::m2::ticks(), true);
-        if button.take_event().is_some() {
-            return Err(DeviceError::Io);
+        if let Some(event) = button.take_event() {
+            return Err(Failure::Button(
+                line,
+                "button-before-delay",
+                None,
+                Some(event),
+            ));
         }
-        runtime::sleep_ticks(DEBOUNCE).map_err(|_| DeviceError::Io)?;
+        runtime::sleep_ticks(DEBOUNCE).map_err(|error| Failure::Sleep("button-delay", error))?;
         button.observe(level, crate::m2::ticks(), false);
-        if button.take_event() != Some(expected) {
-            return Err(DeviceError::Io);
+        let actual = button.take_event();
+        if actual != Some(expected) {
+            return Err(Failure::Button(
+                line,
+                "button-after-delay",
+                Some(expected),
+                actual,
+            ));
         }
     }
     Ok(())
@@ -89,7 +168,7 @@ fn exercise_button(queue: Queue, route: &mut Exti, line: u8) -> Result<()> {
 fn exercise(queue: Queue, routes: &mut [Exti; 7]) -> Result<()> {
     for (route, line) in routes.iter_mut().zip(LINES) {
         route.trigger();
-        expect_line(queue, line)?;
+        expect_line(queue, "individual-trigger", line)?;
     }
 
     // Latch both lines before dispatching the shared vector. The capacity-one
@@ -98,32 +177,37 @@ fn exercise(queue: Queue, routes: &mut [Exti; 7]) -> Result<()> {
         routes[3].trigger();
         routes[4].trigger();
     });
-    expect_line(queue, 5)?;
-    if DROPPED.load(Relaxed) != 1 || routes[4].pending() {
-        return Err(DeviceError::Io);
+    expect_line(queue, "shared-trigger", 5)?;
+    let drops = DROPPED.load(Relaxed);
+    let pending = routes[4].pending();
+    if drops != 1 || pending {
+        return Err(Failure::Shared { drops, pending });
     }
 
     routes[3].mask(true);
     routes[3].trigger();
     routes[4].trigger();
-    expect_line(queue, 6)?;
-    if !routes[3].pending() {
-        return Err(DeviceError::Io);
+    expect_line(queue, "masked-trigger", 6)?;
+    // RM0008: SWIER sets PR only when the corresponding IMR bit is enabled.
+    if routes[3].pending() {
+        return Err(Failure::MaskedPending);
     }
     routes[3].clear_pending();
     routes[3].mask(false);
     routes[3].trigger();
-    expect_line(queue, 5)?;
+    expect_line(queue, "unmasked-trigger", 5)?;
     for (route, line) in routes[..3].iter_mut().zip(LINES) {
         exercise_button(queue, route, line)?;
     }
-    (UNEXPECTED.load(Relaxed) == 0 && queue.try_receive() == Err(Error::Empty))
+    let unexpected = UNEXPECTED.load(Relaxed);
+    let queued = queue.try_receive();
+    (unexpected == 0 && queued == Err(Error::Empty))
         .then_some(())
-        .ok_or(DeviceError::Io)
+        .ok_or(Failure::Drain(unexpected, queued))
 }
 
 pub(super) fn validate() -> Result<u32> {
-    let queue = Queue::new(1).map_err(|_| DeviceError::CapacityExhausted)?;
+    let queue = Queue::new(1).map_err(|error| Failure::Queue("queue-create", error))?;
     for _ in 0..2 {
         DROPPED.store(0, Relaxed);
         UNEXPECTED.store(0, Relaxed);
@@ -155,7 +239,7 @@ pub(super) fn validate() -> Result<u32> {
             ROUTE.0.set(None);
         });
         result?;
-        runtime::sleep_ticks(1).map_err(|_| DeviceError::Io)?;
+        runtime::sleep_ticks(1).map_err(|error| Failure::Sleep("between-passes", error))?;
     }
     Ok(2)
 }
