@@ -13,9 +13,9 @@ M9 builds on the accepted M8 device registry and resource manager. The active ta
 | M9.7 | Use GPIO for active buzzers and PWM for passive buzzers. Stop timed beeps using existing kernel timing. |
 | M9.8 | Add the validation image and regression matrix. Record artifact identities, resource use and physical acceptance before marking M9 done. |
 
-The [V6 board evidence](../boards/stm32f103ze.md#m9-routes-on-the-photographed-v6-board) identifies the three mechanical button routes, PB8 active buzzer, and PC1 potentiometer via jumper 13. The default image leaves these routes untouched. The ADC bench feature requires operator confirmation of the jumper and analog voltage. Button and buzzer binding still requires electrical measurements. PWM routing and AFIO conflicts still need review.
+The [V6 board evidence](../boards/stm32f103ze.md#m9-routes-on-the-photographed-v6-board) identifies the three mechanical button routes, PB8 active buzzer, and PC1 potentiometer via jumper 13. The default image leaves these routes untouched. The ADC bench feature requires confirmation of the jumper and analog voltage. Physical button EXTI and debounce were verified with the documented internal pulls. The local ME reference package establishes PB8 active-high buzzer operation and the TIM3_CH2 partial-remap PWM route to DS0/PB5. See the [output bench record](../validation/M9-outputs-2026-11-30.md).
 
-GPIO gate and configuration RMW use the Cortex-M critical section. Gates are retained on release because other drivers can share the port. The existing M8 DS0 reservation remains the active GPIO binding. EXTI register code programs EXTICR without touching MAPR and acknowledges the owned pending subset of a vector. Vector installation, runtime notification and resource claims remain integration work.
+GPIO gate and configuration RMW use the Cortex-M critical section. Gates are retained on release because other drivers can share the port. The existing M8 DS0 reservation remains the active GPIO binding. EXTI register code programs EXTICR without touching MAPR and acknowledges the owned pending subset of a vector. The M9 dispatcher handles dedicated and shared EXTI vectors, with bounded notification and validation resource claims.
 
 References [STM32F103 high-density datasheet](https://www.st.com/resource/en/datasheet/stm32f103ze.pdf), [RM0008](https://www.st.com/resource/en/reference_manual/rm0008-stm32f103xx-advanced-armbased-32bit-mcus-stmicroelectronics.pdf), and [target board notes](../boards/stm32f103ze.md).
 
@@ -29,8 +29,21 @@ The subsequent update-IRQ image, SHA-256 `9F162CF45416727E7E45312961BD6CB9953A0D
 
 ## PWM and buzzer output probes
 
+The `m9-output-bench` feature exercises the documented DS0/PB5 PWM route
+and active-high PB8 buzzer before entering a standalone LED loop.
+It reports PB5 input readback for 0%, 25%, 50% and 100% active-low duty
+and verifies the inactive-high stop. DWT samples 16 periods for intermediate
+duties, referenced to the MCU's own HCLK. It then executes three timed
+200-tick beeps. The default M9 workload remains available with this feature
+omitted. These output probes use exclusive boot-time ownership before
+the device-registry workload starts.
+
 - Before enabling `confirmed-m9-pwm-pb6`, verify that PB6 is accessible and safe to drive push-pull on this board. The default TIM4_CH1 route needs no AFIO remap. Use a scope or logic analyzer referenced to board ground. After reset, compare the COM5 stages with the pin waveform. Expect steady low, 1 kHz at 25%, 1 kHz at 50%, steady high, then steady low on stop. Each stage lasts 2,000 ticks.
 - Before enabling `confirmed-m9-beep-active-high` or `confirmed-m9-beep-active-low`, verify the PB8 input circuit, safe push-pull drive, and inactive level. Enable exactly one polarity feature. Expect an audible beep during the 200-tick interval and silence afterwards, alongside the COM5 timer-stop result.
 - The passive-buzzer adapter implements the portable tone interface using TIM4 channel 1. It requires an exclusively owned, verified output route and compatible passive transducer. The on-board PB8 buzzer is active.
 
-The external output profiles were built and linted without programming or driving PB6 or PB8. External PWM waveform measurements, audible buzzer operation and the ADC bench voltage comparison described in [the ADC procedure](ADC.md) remain open.
+PB6 remains an optional route requiring separate wiring confirmation.
+The [output bench record](../validation/M9-outputs-2026-11-30.md) records
+actual PB5 PWM and PB8 timed-output results. Independently calibrated
+waveform measurements, audible confirmation and the ADC bench voltage
+comparison described in [the ADC procedure](ADC.md) remain separate evidence.

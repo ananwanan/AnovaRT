@@ -585,6 +585,62 @@ fn report_m9(uart: Option<DeviceHandle>, args: fmt::Arguments<'_>) {
     }
 }
 
+#[cfg(feature = "m9-adc-probe")]
+pub(super) fn run_adc_probe(mut uart: Option<Usart1>, clocks: anova_board::rcc::Clocks) -> ! {
+    use core::fmt::Write;
+    use devices::potentiometer as pot;
+
+    // SAFETY: The V6 schematic connects the on-board pot to 3V3/GND and its
+    // ADJ jumper to PC1. This early profile exclusively owns the ADC resources.
+    let driver = Driver::Pot(unsafe { pot::Potentiometer::new(clocks) });
+    let id = MODEL
+        .0
+        .with(|table| table.register(pot::info(), driver, pot::REQUESTS))
+        .expect("ADC probe registry")
+        .expect("ADC probe resource claims");
+    MODEL
+        .init(id)
+        .expect("ADC probe initialization and calibration");
+    let handle = MODEL.open(id).expect("ADC probe open");
+    if let Some(console) = uart.as_mut() {
+        let _ = writeln!(
+            console,
+            "[M9][ADC][PROBE] READY PC1 ADC1_IN11 JUMPER13 CALIBRATED\r"
+        );
+    }
+    let mut minimum = 4095;
+    let mut maximum = 0;
+    loop {
+        let sample = (0..16).try_fold(0u32, |sum, _| {
+            MODEL.sample(handle).map(|raw| sum + u32::from(raw))
+        });
+        match sample {
+            Ok(sum) => {
+                let average = sum / 16;
+                minimum = minimum.min(average);
+                maximum = maximum.max(average);
+                if let Some(console) = uart.as_mut() {
+                    let _ = writeln!(
+                        console,
+                        "[M9][ADC][PROBE] RAW={average} MIN={minimum} MAX={maximum} NOMINAL_MV_3300={}\r",
+                        average * 3300 / 4095
+                    );
+                }
+            }
+            Err(error) => {
+                if let Some(console) = uart.as_mut() {
+                    let _ = writeln!(console, "[M9][ADC][PROBE] FAIL {error:?}\r");
+                }
+                MODEL.close(handle).expect("ADC probe close");
+                MODEL.deinit(id).expect("ADC probe deinit");
+                unregister(id).expect("ADC probe unregister");
+                anova_cortex_m::halt();
+            }
+        }
+        runtime::sleep_ticks(250).unwrap();
+    }
+}
+
 #[cfg(feature = "confirmed-m9-potentiometer")]
 fn validate_adc(clocks: anova_board::rcc::Clocks) -> Result<(u16, u16)> {
     use devices::potentiometer as pot;

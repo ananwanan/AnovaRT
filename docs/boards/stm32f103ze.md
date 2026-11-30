@@ -23,11 +23,43 @@ Maintainer-supplied front and rear photographs identify the PCB as Elite ME V6 S
 
 | Function | Route | Bench confirmation |
 |---|---|---|
-| WKUP | PA0 / EXTI0 | Idle and pressed levels, external bias. |
-| KEY0 | PE4 / EXTI4 | Idle and pressed levels, external bias. |
-| KEY1 | PE3 / EXTI3 | Idle and pressed levels, external bias. |
-| BEEP | PB8, marked as an active buzzer on the front | MCU-side active polarity and safe inactive level. The positive terminal marking is not the MCU-side polarity. |
-| Potentiometer | PC1 via jumper 13 / ADC1_IN11 | Verify jumper 13 connects ADJ to PC1, confirm full wiper swing lies between VREF- and VREF+, and measure the reference span. |
+| WKUP | PA0 / EXTI0 | Internal pull-down, active high; physical EXTI and debounce verified on 2026-11-30. |
+| KEY0 | PE4 / EXTI4 | Internal pull-up, active low; physical EXTI and debounce verified on 2026-11-30. |
+| KEY1 | PE3 / EXTI3 | Internal pull-up, active low; physical EXTI and debounce verified on 2026-11-30. |
+| BEEP | PB8, active buzzer through Q3 | V6 schematic confirms active high and inactive low. Pin readback verified; acoustic retest after seal removal remains open. |
+| Potentiometer | PC1 via jumper 13 / ADC1_IN11 | V6 R7 shares 3V3/GND with the reference rail. C1/ADJ shorted; operator sweep reached 0 to 4094. Absolute voltage comparison remains open. |
 | DS0 / DS1 | PB5 / PE5 | DS0 has prior active-low validation. DS1 polarity awaits measurement. PB5 is also labeled wireless MOSI. |
 | TPAD | PA1 via jumper 12 | Capacitive touch pad, separate from the three mechanical buttons. |
 | USART1 and SWD | Jumpers 2-3 for ST-Link VCP, 4-5 for SWD | Keep the existing console and SWD assignments. |
+
+## Local reference package and output routes
+
+The maintainer supplied the complete board documentation directory on
+2026-12-01 at `E:/AppDownload/STM32/【三只蓝鲸】精英ME STM32F103Z`.
+The V6-specific schematic, `原理图_STM32F103ZET6精英ME_V6.pdf`, has SHA-256
+`B2FBD0871114B25BC72B64F105EF8C82C48B345A53B8BF34C720E260CB419A79`.
+Its first page identifies revision V6, dated 2021-11-18, and establishes
+the following circuit details.
+
+- PB8 drives Q3 (S8050) through R106 (120 ohms), with R312 (10 kilohms) pulling the base to ground. Q3 is the low-side switch for the active buzzer supplied by 3V3. PB8 high enables the buzzer and low is inactive.
+- R7 is a 100-kilohm potentiometer between 3V3 and GND, with its wiper on ADJ. The connector places ADJ beside PC1 for the photographed jumper-13 link.
+- VDDA and VREF+ are supplied from 3V3, with VREF+ connected through R01 (0 ohms). The potentiometer and ADC are therefore ratiometric to the same nominal rail. The schematic does not measure the rail's actual voltage.
+- PB6 is also connected to the 24C02 EEPROM's SCL. The verified PB5 LED PWM route avoids an unnecessary output test on this shared I2C connection.
+
+The [2026-12-01 diagnosis](../validation/M9-diagnostics-2026-12-01.md)
+records direct PB8 and ADC checks against this schematic.
+
+On 2026-11-30 the local archive
+`D:/User/Documents/CodeSpace/精英ME 标库例程_库函数.rar` was inspected.
+Its SHA-256 is `FB1E5196670328B9FA45E8F011E15E19DA4017BF0D7008FF6737312A95064C8F`.
+The top-level directory is `精英ME 标准例程_库函数`.
+
+- `实验2 蜂鸣器实验/HARDWARE/BEEP/beep.c` configures PB8 push-pull and explicitly sets it low to turn the buzzer off. Its main program alternates low and high. Together with this board's PB8 BEEP label, this establishes the active-high bench configuration.
+- `实验9 PWM输出实验/README.TXT` identifies DS0 on PB5 and TIM3_CH2 partial remap for LED brightness. The AnovaRT bench uses this already-verified LED route.
+- ST RM0008 section 9.4.2 places TIM3_REMAP in MAPR bits 11:10. Value 2 selects channel 2 on PB5. The remap writer preserves the other fields and explicitly keeps full SWJ enabled because SWJ_CFG readback is undefined.
+- The package's ADC example instead uses PA1 and mentions older board details. It does not establish the V6 jumper-13 PC1 potentiometer voltage or the actual reference voltage. The photographed V6 labels remain the routing evidence for that input.
+
+The package provides board configuration evidence. Its example implementations
+were inspected without copying them into AnovaRT. The timer and waveform
+validation use the project's own Rust MMIO implementation. See the
+[output bench record](../validation/M9-outputs-2026-11-30.md) for results.

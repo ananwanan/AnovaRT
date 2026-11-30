@@ -67,3 +67,19 @@ M8 passed [local verification](validation/M8-local-2026-11-30.md) and
 includes UART and runtime measurements for both HSE/PLL profiles and
 maintainer confirmation of the HSI profiles, HSE/PLL No Heap image
 identity and the remaining bench checklist.
+
+
+M9 remains in progress. The [output bench record](validation/M9-outputs-2026-11-30.md)
+adds verified PB5 PWM pin readback, TIM4 update IRQ and timed PB8 drive in
+four HSI/HSE and No Heap/TLSF profiles, using configuration evidence found
+in the existing local ME reference archive. The [physical button run](peripherals/EXTI.md)
+covers HSI No Heap. Audible confirmation, ADC voltage comparison and
+the remaining reliability checks are still open.
+
+
+The [V6-specific diagnosis on 2026-12-01](validation/M9-diagnostics-2026-12-01.md)
+confirms the PB8 active-high circuit from the supplied schematic. Direct
+pin readback verifies its high, low and 2 kHz states, while the maintainer
+reports no sound both before and after removing the paper seal. Buzzer
+acoustic acceptance remains open despite verified PB8 control. ADC calibration and an operator sweep now reach 0 and 4093-4094
+counts, with stable middle readings. Absolute voltage comparison remains open.

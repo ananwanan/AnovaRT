@@ -6,10 +6,14 @@ pub(crate) mod metrics;
 #[path = "../m5/runtime.rs"]
 pub(crate) mod runtime;
 
+#[cfg(feature = "m9-buzzer-diagnostic")]
+mod buzzer_validation;
 #[cfg(feature = "m8")]
 mod device_validation;
 #[cfg(feature = "m9")]
 mod exti_validation;
+#[cfg(feature = "m9-output-bench")]
+mod output_validation;
 
 use anova_board::{Led, irq, memory, usart::Usart1};
 use anova_cortex_m::{context, cycles::CycleCounter, interrupt, nvic::Priority, systick};
@@ -467,8 +471,18 @@ extern "C" fn controller(_: u32) {
         #[cfg(feature = "m9-button-probe")]
         run_button_probe(led, uart);
     }
+    if cfg!(feature = "m9-adc-probe") {
+        #[cfg(feature = "m9-adc-probe")]
+        device_validation::run_adc_probe(uart, clocks);
+    }
     #[cfg(feature = "m9-tim-probe")]
     validate_tim4(&mut uart, clocks);
+    #[cfg(feature = "m9-output-bench")]
+    output_validation::validate(&led, &mut uart, clocks);
+    if cfg!(feature = "m9-buzzer-diagnostic") {
+        #[cfg(feature = "m9-buzzer-diagnostic")]
+        buzzer_validation::run(led, uart, clocks);
+    }
     #[cfg(feature = "confirmed-m9-pwm-pb6")]
     validate_pwm_pin(&mut uart, clocks);
     #[cfg(any(
@@ -476,6 +490,10 @@ extern "C" fn controller(_: u32) {
         feature = "confirmed-m9-beep-active-low"
     ))]
     validate_active_buzzer(&mut uart);
+    if cfg!(feature = "m9-output-bench") {
+        #[cfg(feature = "m9-output-bench")]
+        output_validation::finish(led, uart);
+    }
     stage(&mut uart, 6, "QUEUE STRESS START");
     let periodic = m7::create_timer(2, Mode::Periodic, normal_callback).unwrap();
     let churn = m7::create_timer(1, Mode::OneShot, normal_callback).unwrap();
