@@ -87,6 +87,23 @@ m5-no-heap-run = "run --locked --release --target thumbv7m-none-eabi -p anova-fi
 m5-board-build = "build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m5,heap-tlsf,confirmed-hse-8mhz,confirmed-usart1 --target-dir target/m5-board"
 m5-board-run = "run --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m5,heap-tlsf,confirmed-hse-8mhz,confirmed-usart1 --target-dir target/m5-board"
 
+m9-build = "build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m9,heap-tlsf --target-dir target/m9"
+m9-run = "run --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m9,heap-tlsf --target-dir target/m9"
+m9-no-heap-build = "build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m9 --target-dir target/m9-no-heap"
+m9-no-heap-run = "run --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m9 --target-dir target/m9-no-heap"
+m9-hsi-console-build = "build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m9,confirmed-usart1,heap-tlsf --target-dir target/m9-hsi-console"
+m9-hsi-console-run = "run --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m9,confirmed-usart1,heap-tlsf --target-dir target/m9-hsi-console"
+m9-hsi-console-no-heap-build = "build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m9,confirmed-usart1 --target-dir target/m9-hsi-console-no-heap"
+m9-hsi-console-no-heap-run = "run --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m9,confirmed-usart1 --target-dir target/m9-hsi-console-no-heap"
+m9-board-build = "build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m9,confirmed-usart1,confirmed-hse-8mhz,heap-tlsf --target-dir target/m9-board"
+m9-board-run = "run --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m9,confirmed-usart1,confirmed-hse-8mhz,heap-tlsf --target-dir target/m9-board"
+m9-board-no-heap-build = "build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m9,confirmed-usart1,confirmed-hse-8mhz --target-dir target/m9-board-no-heap"
+m9-board-no-heap-run = "run --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m9,confirmed-usart1,confirmed-hse-8mhz --target-dir target/m9-board-no-heap"
+m9-button-probe-build = "build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m9-button-probe --target-dir target/m9-button-probe"
+m9-adc-probe-build = "build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m9-adc-probe --target-dir target/m9-adc-probe"
+m9-buzzer-diagnostic-build = "build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m9-buzzer-diagnostic --target-dir target/m9-buzzer-diagnostic"
+m9-acceptance-build = "build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m9-acceptance --target-dir target/m9-acceptance"
+
 [target.thumbv7m-none-eabi]
 runner = [
     "probe-rs",

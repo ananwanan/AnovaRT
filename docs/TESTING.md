@@ -210,3 +210,18 @@ for linked resource and exception checks. See the
 [local record](validation/M8-local-2026-11-30.md) for commands and
 results and the [bench procedure](validation/M8-hardware-template.md)
 for UART echo, resource contention, DWT and reliability acceptance.
+
+## M9 basic peripherals verification
+
+Run the feature-enabled workspace suite with
+`anova-firmware/m9,anova-kernel/ipc-timers`. Build and run strict target
+Clippy across HSI and confirmed HSE/PLL with both heap configurations.
+The opt-in `m9-acceptance` image exercises the existing scheduled M7
+and M8 validation paths with tick wrap, 10,000 software EXTI deliveries,
+1,000 PWM starts/stops, and 10,000 ADC conversions interleaved with the
+million-message IPC workload. The early PWM and buzzer phases run before
+the registry takes ownership of DS0.
+
+Record acoustic behavior, independent voltage measurements, physical
+buttons, reset, cold boots and detached operation using the
+[M9 hardware procedure](validation/M9-hardware-template.md).

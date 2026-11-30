@@ -122,3 +122,19 @@ HSE/PLL respectively. Append `-no-heap` before `-build` or `-run` to
 select No Heap. Each variant has a separate target directory.
 Run aliases program the board and require Flash approval.
 See the [M8 bench procedure](validation/M8-hardware-template.md).
+
+## M9 peripheral images
+
+`cargo m9-build` selects TLSF and `cargo m9-no-heap-build` selects No
+Heap with HSI and USART1 disabled. The `m9-hsi-console` and `m9-board`
+variants enable the confirmed console with HSI or HSE/PLL respectively.
+Append `-no-heap` before `-build` or `-run` for No Heap. Run aliases
+program Flash and require approval.
+
+Use `cargo m9-button-probe-build`, `cargo m9-adc-probe-build`,
+`cargo m9-buzzer-diagnostic-build` or `cargo m9-acceptance-build` for
+opt-in HSI No Heap workloads. For all four clock/heap combinations,
+select the workload and profile with the [capture script](../scripts/validation/m9-hardware.ps1).
+It uses 100 kHz SWD, identifies the image by SHA-256, and records raw
+UART and pre/post SWD checks. The [hardware procedure](validation/M9-hardware-template.md)
+covers the separate operator measurements.

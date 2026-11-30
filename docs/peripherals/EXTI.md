@@ -1,5 +1,8 @@
 # M9 EXTI and synthetic button bench check
 
+For the remaining clock/heap runs and the physical press, hold, alternating
+and simultaneous input sequence, use the [M9 hardware procedure](../validation/M9-hardware-template.md#physical-buttons-and-reliability).
+
 Build the HSI No Heap image with the confirmed VCP routing. The runner programs and verifies Flash, so obtain operator approval before running it.
 
 ```powershell

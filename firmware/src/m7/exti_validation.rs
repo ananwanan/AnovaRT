@@ -165,7 +165,7 @@ fn exercise_button(queue: Queue, route: &mut Exti, line: u8) -> Result<()> {
     Ok(())
 }
 
-fn exercise(queue: Queue, routes: &mut [Exti; 7]) -> Result<()> {
+fn exercise(queue: Queue, routes: &mut [Exti; 7], pass: usize) -> Result<()> {
     for (route, line) in routes.iter_mut().zip(LINES) {
         route.trigger();
         expect_line(queue, "individual-trigger", line)?;
@@ -199,6 +199,23 @@ fn exercise(queue: Queue, routes: &mut [Exti; 7]) -> Result<()> {
     for (route, line) in routes[..3].iter_mut().zip(LINES) {
         exercise_button(queue, route, line)?;
     }
+    if cfg!(feature = "m9-acceptance") && pass == 0 {
+        for index in 0..10_000 {
+            let slot = index % routes.len();
+            routes[slot].trigger();
+            expect_line(queue, "stress-trigger", LINES[slot])?;
+            if index % 64 == 63 {
+                runtime::sleep_ticks(1).map_err(|error| Failure::Sleep("stress-yield", error))?;
+            }
+        }
+        let drops = DROPPED.load(Relaxed);
+        if drops != 1 {
+            return Err(Failure::Shared {
+                drops,
+                pending: routes[4].pending(),
+            });
+        }
+    }
     let unexpected = UNEXPECTED.load(Relaxed);
     let queued = queue.try_receive();
     (unexpected == 0 && queued == Err(Error::Empty))
@@ -208,7 +225,7 @@ fn exercise(queue: Queue, routes: &mut [Exti; 7]) -> Result<()> {
 
 pub(super) fn validate() -> Result<u32> {
     let queue = Queue::new(1).map_err(|error| Failure::Queue("queue-create", error))?;
-    for _ in 0..2 {
+    for pass in 0..2 {
         DROPPED.store(0, Relaxed);
         UNEXPECTED.store(0, Relaxed);
         // SAFETY: M9 reserves these EXTI lines and vectors in the device model.
@@ -226,7 +243,7 @@ pub(super) fn validate() -> Result<u32> {
                 route.mask(false);
             }
         });
-        let result = exercise(queue, &mut routes);
+        let result = exercise(queue, &mut routes, pass);
         interrupt::critical_section(|| {
             for route in routes {
                 route.release();

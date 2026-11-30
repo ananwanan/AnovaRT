@@ -22,6 +22,7 @@ pub(super) fn validate(_led: &Led, uart: &mut Option<Usart1>, clocks: Clocks) {
     // SAFETY: TIM3_CH2 is inactive high and full SWJ remains enabled.
     let pin = unsafe { PwmLed::init() };
     let counter = CycleCounter::probe().unwrap();
+    let mut waveforms_ok = true;
     for duty in [0u16, 2_500, 5_000, 10_000] {
         let setting = Duty::from_basis_points(period.reload, duty).unwrap();
         // SAFETY: DS0 permits this active-low PWM, and the probe owns the route.
@@ -29,6 +30,7 @@ pub(super) fn validate(_led: &Led, uart: &mut Option<Usart1>, clocks: Clocks) {
         runtime::sleep_ticks(2).unwrap();
         let (pass, cycles, low_cycles) =
             measure(|| pin.high(), &counter, clocks.hclk_hz, duty, 1_000);
+        waveforms_ok &= pass;
         if let Some(console) = uart.as_mut() {
             let status = if pass { "PASS" } else { "FAIL" };
             let _ = writeln!(
@@ -39,11 +41,34 @@ pub(super) fn validate(_led: &Led, uart: &mut Option<Usart1>, clocks: Clocks) {
         }
         runtime::sleep_ticks(250).unwrap();
     }
+    if cfg!(feature = "m9-acceptance") && waveforms_ok {
+        for _ in 0..1_000 {
+            // SAFETY: The probe still exclusively owns the configured PB5 route.
+            unsafe { timer.start_pwm(period, Duty::Active, false) };
+            runtime::sleep_ticks(1).unwrap();
+            waveforms_ok &= !pin.high();
+            timer.stop_pwm();
+            runtime::sleep_ticks(1).unwrap();
+            waveforms_ok &= pin.high();
+            if !waveforms_ok {
+                break;
+            }
+        }
+    }
     timer.stop_pwm();
     // Allow the APB timer output and GPIO input synchronizer to settle.
     runtime::sleep_ticks(1).unwrap();
     let stopped = pin.high();
     pin.restore();
+    if cfg!(feature = "m9-acceptance") {
+        assert!(
+            waveforms_ok && stopped,
+            "PWM waveform, stress or stop failed"
+        );
+        if let Some(console) = uart.as_mut() {
+            let _ = writeln!(console, "[M9][PWM] PASS START_STOP_ROUNDS=1000\r");
+        }
+    }
     if let Some(console) = uart.as_mut() {
         let status = if stopped { "PASS" } else { "FAIL" };
         let _ = writeln!(console, "[M9][PWM] {status} PB5 STOPPED_HIGH={stopped}\r");
@@ -111,6 +136,7 @@ pub(super) fn measure(
     (false, 0, 0)
 }
 
+#[cfg(not(feature = "m9-acceptance"))]
 pub(super) fn finish(mut led: Led, mut uart: Option<Usart1>) -> ! {
     for _ in 0..2 {
         runtime::sleep_ticks(500).unwrap();
