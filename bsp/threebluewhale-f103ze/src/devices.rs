@@ -20,6 +20,49 @@ pub const LED_REQUESTS: &[Request] = &[Request::exclusive(gpio(1, 5)), Request::
 
 pub const BEEP_REQUESTS: &[Request] = &[Request::exclusive(gpio(1, 8)), Request::shared_gate(3, 1)];
 
+/// DS0 on the documented TIM3_CH2 partial-remap route.
+pub struct PwmLed {
+    pin: anova_stm32f1::gpio::Gpio,
+    previous_remap: u32,
+}
+
+impl PwmLed {
+    /// # Safety
+    /// Temporarily own PB5, TIM3 and its remap field. The Led owner must stay
+    /// dormant. This board uses full SWJ with no other MAPR writer.
+    /// TIM3 channel 2 must already drive inactive high.
+    pub unsafe fn init() -> Self {
+        use anova_stm32f1::gpio::{Gpio, Mode, Pin, Port, Speed};
+        // SAFETY: The caller owns the remap and preserves full SWJ.
+        let previous_remap = unsafe { crate::timer::set_tim3_remap(2) };
+        // SAFETY: DS0 is a verified active-low output and the timer is inactive.
+        let pin = unsafe {
+            Gpio::configure(
+                Pin::new(Port::B, 5).unwrap(),
+                Mode::AlternatePushPull(Speed::Mhz2, true),
+            )
+        };
+        Self {
+            pin,
+            previous_remap,
+        }
+    }
+
+    pub fn high(&self) -> bool {
+        self.pin.input_high()
+    }
+
+    /// Restore inactive GPIO operation before the normal Led owner resumes.
+    pub fn restore(self) {
+        use anova_stm32f1::gpio::{Mode, Speed};
+        // SAFETY: DS0 permits push-pull high, and the remap is still owned.
+        unsafe {
+            self.pin.release(Mode::PushPull(Speed::Mhz2, true));
+            crate::timer::set_tim3_remap(self.previous_remap);
+        }
+    }
+}
+
 pub const TIM4_REQUESTS: &[Request] = &[
     Request::exclusive(Resource::Timer(4)),
     Request::exclusive(Resource::Interrupt(30 + 16)),
@@ -58,6 +101,39 @@ impl ActiveBuzzer {
         use anova_stm32f1::gpio::{Output, Port};
         // SAFETY: The caller verified the board route and owns the pin.
         Self(unsafe { Output::new(Port::B, 8, inactive_high) })
+    }
+
+    pub fn high(&self) -> bool {
+        self.0.input_high()
+    }
+}
+
+/// Verified PB8 buzzer control using the default TIM4_CH3 mapping.
+pub struct BuzzerPwm(anova_stm32f1::gpio::Gpio);
+
+impl BuzzerPwm {
+    /// # Safety
+    /// Own PB8 and TIM4_CH3. The timer must already drive inactive low,
+    /// with the default TIM4 mapping and no other owner of its registers.
+    pub unsafe fn init() -> Self {
+        use anova_stm32f1::gpio::{Gpio, Mode, Pin, Port, Speed};
+        // SAFETY: V6 Q3 has a series base resistor and permits this control waveform.
+        Self(unsafe {
+            Gpio::configure(
+                Pin::new(Port::B, 8).unwrap(),
+                Mode::AlternatePushPull(Speed::Mhz2, false),
+            )
+        })
+    }
+
+    pub fn high(&self) -> bool {
+        self.0.input_high()
+    }
+
+    pub fn park_low(self) {
+        use anova_stm32f1::gpio::{Mode, Speed};
+        // SAFETY: V6 Q3 is off at the documented inactive-low level.
+        unsafe { self.0.release(Mode::PushPull(Speed::Mhz2, false)) };
     }
 }
 

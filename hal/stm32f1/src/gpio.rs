@@ -195,6 +195,10 @@ impl Output {
     pub fn set_high(&mut self, high: bool) {
         self.0.set_high(high);
     }
+
+    pub fn input_high(&self) -> bool {
+        self.0.input_high()
+    }
 }
 
 #[cfg(test)]

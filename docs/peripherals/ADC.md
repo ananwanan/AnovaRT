@@ -15,3 +15,16 @@ cargo run --locked --release --target thumbv7m-none-eabi -p anova-firmware --fea
 Monitor the verified ST-Link virtual COM port at 115200 8N1. After M8 validation, the image takes 128 ADC samples with a 10-tick sleep between samples. A successful sequence prints [M9][ADC] PASS with RAW_MIN and RAW_MAX and BENCH_COMPARISON=PENDING. This is a firmware self-check. Capture the ELF hash, measured reference, raw data and meter voltages for hardware acceptance. Repeat at fixed low, middle and high positions; estimate the wiper voltage from raw times the measured reference span divided by 4095. Use the measured VREF- offset where applicable. If the readings stay constant while the knob moves, check jumper 13, ADJ-to-PC1 continuity and wiper voltage before rerunning.
 
 The default m9 image omits potentiometer setup and reports SKIPPED_UNCONFIRMED when the confirmed console is enabled.
+
+## V6 ratiometric sweep probe
+
+The V6-specific schematic confirms that R7, VDDA and VREF+ share 3V3.
+The `m9-adc-probe` feature starts an early, continuously sampled PC1 probe
+after the software EXTI check. It claims the existing pot0 device through
+the registry and bypasses the preceding M7/M8 stress workloads. Build with
+`cargo build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m9-adc-probe --target-dir target/m9-adc-probe`.
+With the board's ADJ-to-PC1 jumper in place, turn R7 to each end and hold
+for three seconds, then hold a middle setting. COM5 reports averages of
+16 conversions, running minimum/maximum and a nominal 3,300 mV estimate.
+Compare the endpoints with 0 and 4095. Absolute voltage accuracy still
+requires a measured reference and input voltage.

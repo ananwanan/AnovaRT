@@ -256,7 +256,20 @@
       ],
       "status": "in_progress",
       "acceptance": "GPIO, buttons, EXTI, ADC, PWM and buzzer; verify on hardware.",
-      "evidence": []
+      "evidence": [
+        {
+          "commit": "2d6e453672544339f6a0c59fa4c279e49aa2e61c",
+          "environment": "Repository base plus feat/m9-hardware-acceptance working changes; Elite ME V6 schematic and HSI No Heap diagnostic runs; PB8 DC/PWM pin readback verified, but maintainer reported no sound even after seal removal; ADC sweep 0 to 4094 and four clock/heap profile checks passed",
+          "result": "partial",
+          "artifact": "docs/validation/M9-diagnostics-2026-12-01.md"
+        },
+        {
+          "commit": "2d6e453672544339f6a0c59fa4c279e49aa2e61c",
+          "environment": "Repository base plus feat/m9-hardware-acceptance working changes; Elite ME V6 STM32F103ZET6; HSI/HSE, No Heap/TLSF; Flash Verify and COM5 capture, exact ELF hashes in artifact",
+          "result": "partial",
+          "artifact": "docs/validation/M9-outputs-2026-11-30.md"
+        }
+      ]
     },
     {
       "id": "M10",
