@@ -28,3 +28,11 @@ for three seconds, then hold a middle setting. COM5 reports averages of
 16 conversions, running minimum/maximum and a nominal 3,300 mV estimate.
 Compare the endpoints with 0 and 4095. Absolute voltage accuracy still
 requires a measured reference and input voltage.
+
+Use the [five-point hardware procedure](../validation/M9-hardware-template.md#adc-reference-and-input)
+for the independent comparison. HSI and HSE/PLL give 4 MHz and 12 MHz ADC
+clocks respectively, within the 14 MHz maximum. The 100 kΩ potentiometer
+has up to about 25 kΩ ideal source resistance at mid-travel. ST's ADC
+accuracy table specifies a source resistance below 10 kΩ under its listed
+conditions. Record board-level accuracy with the 239.5-cycle sample
+setting and the actual R7 circuit. [ST STM32F103ZE datasheet](https://www.st.com/resource/en/datasheet/stm32f103ze.pdf)

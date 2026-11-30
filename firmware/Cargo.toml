@@ -6,6 +6,7 @@ license.workspace = true
 
 [features]
 m9 = ["m8"]
+m9-acceptance = ["m9-output-bench", "confirmed-m9-potentiometer", "m7-test-wrap"]
 m9-tim-probe = ["m9", "confirmed-usart1"]
 m9-output-bench = ["m9-tim-probe", "confirmed-m9-beep-active-high"]
 m9-buzzer-diagnostic = ["m9-output-bench", "anova-board/m9-button-probe"]

@@ -585,9 +585,8 @@ fn report_m9(uart: Option<DeviceHandle>, args: fmt::Arguments<'_>) {
     }
 }
 
-#[cfg(feature = "m9-adc-probe")]
-pub(super) fn run_adc_probe(mut uart: Option<Usart1>, clocks: anova_board::rcc::Clocks) -> ! {
-    use core::fmt::Write;
+#[cfg(any(feature = "m9-adc-probe", feature = "m9-acceptance"))]
+fn open_pot(clocks: anova_board::rcc::Clocks) -> Result<(anova_device::DeviceId, DeviceHandle)> {
     use devices::potentiometer as pot;
 
     // SAFETY: The V6 schematic connects the on-board pot to 3V3/GND and its
@@ -595,13 +594,70 @@ pub(super) fn run_adc_probe(mut uart: Option<Usart1>, clocks: anova_board::rcc::
     let driver = Driver::Pot(unsafe { pot::Potentiometer::new(clocks) });
     let id = MODEL
         .0
-        .with(|table| table.register(pot::info(), driver, pot::REQUESTS))
-        .expect("ADC probe registry")
-        .expect("ADC probe resource claims");
-    MODEL
-        .init(id)
-        .expect("ADC probe initialization and calibration");
-    let handle = MODEL.open(id).expect("ADC probe open");
+        .with(|table| table.register(pot::info(), driver, pot::REQUESTS))??;
+    if let Err(error) = MODEL.init(id) {
+        unregister(id)?;
+        return Err(error);
+    }
+    match MODEL.open(id) {
+        Ok(handle) => Ok((id, handle)),
+        Err(error) => {
+            MODEL.deinit(id)?;
+            unregister(id)?;
+            Err(error)
+        }
+    }
+}
+
+#[cfg(feature = "m9-acceptance")]
+pub(super) struct AdcStress {
+    id: anova_device::DeviceId,
+    handle: DeviceHandle,
+    conversions: u32,
+    error: Option<Error>,
+}
+
+#[cfg(feature = "m9-acceptance")]
+impl AdcStress {
+    pub(super) fn start(clocks: anova_board::rcc::Clocks) -> Result<Self> {
+        let (id, handle) = open_pot(clocks)?;
+        Ok(Self {
+            id,
+            handle,
+            conversions: 0,
+            error: None,
+        })
+    }
+
+    pub(super) fn sample_batch(&mut self) {
+        if self.error.is_some() || self.conversions == 10_000 {
+            return;
+        }
+        for _ in 0..16 {
+            match MODEL.sample(self.handle) {
+                Ok(0..=4095) => self.conversions += 1,
+                Ok(_) => self.error = Some(Error::Io),
+                Err(error) => self.error = Some(error),
+            }
+            if self.error.is_some() {
+                break;
+            }
+        }
+    }
+
+    pub(super) fn finish(self) -> Result<(u32, Option<Error>)> {
+        MODEL.close(self.handle)?;
+        MODEL.deinit(self.id)?;
+        unregister(self.id)?;
+        Ok((self.conversions, self.error))
+    }
+}
+
+#[cfg(feature = "m9-adc-probe")]
+pub(super) fn run_adc_probe(mut uart: Option<Usart1>, clocks: anova_board::rcc::Clocks) -> ! {
+    use core::fmt::Write;
+
+    let (id, handle) = open_pot(clocks).expect("ADC probe initialize and open");
     if let Some(console) = uart.as_mut() {
         let _ = writeln!(
             console,

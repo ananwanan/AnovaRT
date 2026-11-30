@@ -455,7 +455,7 @@ extern "C" fn controller(_: u32) {
     #[cfg(feature = "m9")]
     if let Some(console) = uart.as_mut() {
         use core::fmt::Write;
-        match exti_result {
+        match &exti_result {
             Ok(drops) => {
                 let _ = writeln!(
                     console,
@@ -467,6 +467,8 @@ extern "C" fn controller(_: u32) {
             }
         }
     }
+    #[cfg(feature = "m9-acceptance")]
+    assert!(exti_result.is_ok(), "EXTI acceptance failed");
     if cfg!(feature = "m9-button-probe") {
         #[cfg(feature = "m9-button-probe")]
         run_button_probe(led, uart);
@@ -490,8 +492,11 @@ extern "C" fn controller(_: u32) {
         feature = "confirmed-m9-beep-active-low"
     ))]
     validate_active_buzzer(&mut uart);
-    if cfg!(feature = "m9-output-bench") {
-        #[cfg(feature = "m9-output-bench")]
+    if cfg!(all(
+        feature = "m9-output-bench",
+        not(feature = "m9-acceptance")
+    )) {
+        #[cfg(all(feature = "m9-output-bench", not(feature = "m9-acceptance")))]
         output_validation::finish(led, uart);
     }
     stage(&mut uart, 6, "QUEUE STRESS START");
@@ -504,24 +509,35 @@ extern "C" fn controller(_: u32) {
     let mut timer_rounds = 0;
     let mut last_progress_at = crate::m2::ticks();
     let mut last_log_at = last_progress_at;
+    #[cfg(feature = "m9-acceptance")]
+    let stress_started = last_progress_at;
     let mut last_received = RECEIVED.load(Relaxed);
     let stress_baseline = CALLBACKS.load(Relaxed);
     let mut max_wait_ticks = 0;
+    #[cfg(feature = "m9-acceptance")]
+    let mut adc = device_validation::AdcStress::start(clocks).unwrap();
+    #[cfg(feature = "m9-acceptance")]
+    let minimum_timer_rounds = 625;
+    #[cfg(not(feature = "m9-acceptance"))]
+    let minimum_timer_rounds = 128;
     while producers
         .iter()
         .any(|&task| runtime::state(task) != Ok(State::Terminated))
-        || timer_rounds < 128
+        || timer_rounds < minimum_timer_rounds
     {
         let received = RECEIVED.load(Relaxed);
         let now = crate::m2::ticks();
+        #[cfg(feature = "m9-acceptance")]
+        assert!(
+            now.wrapping_sub(stress_started) < 2_700_000,
+            "M9 stress deadline"
+        );
         if received != last_received {
             last_received = received;
             last_progress_at = now;
         }
         assert!(
-            timer_rounds < 128
-                || received == 1_000_000
-                || now.wrapping_sub(last_progress_at) < 10_000,
+            received == 1_000_000 || now.wrapping_sub(last_progress_at) < 10_000,
             "stalled at {received} messages"
         );
         if received >= next_log || now.wrapping_sub(last_log_at) >= 10_000 {
@@ -531,6 +547,8 @@ extern "C" fn controller(_: u32) {
         }
         assert!(runtime::consistent());
         m7::restart_timer(churn).unwrap();
+        #[cfg(feature = "m9-acceptance")]
+        adc.sample_batch();
         let began = crate::m2::ticks();
         assert!(event.wait_all(1, true, Timeout::Ticks(100)).is_ok());
         max_wait_ticks = max_wait_ticks.max(crate::m2::ticks().wrapping_sub(began));
@@ -538,6 +556,15 @@ extern "C" fn controller(_: u32) {
         runtime::sleep_ticks(2).unwrap();
         m7::stop_timer(churn).unwrap();
         timer_rounds += 1;
+    }
+    #[cfg(feature = "m9-acceptance")]
+    {
+        let (conversions, error) = adc.finish().unwrap();
+        report(
+            &mut uart,
+            format_args!("M9 ADC_STRESS conversions={conversions} error={error:?}"),
+        );
+        assert_eq!((conversions, error), (10_000, None));
     }
     assert!(CALLBACKS.load(Relaxed) - stress_baseline >= 128);
     m7::stop_timer(periodic).unwrap();
@@ -579,6 +606,17 @@ extern "C" fn controller(_: u32) {
     }
     assert!(runtime::IDLE_ENTRIES.load(Relaxed) > 0);
     assert!(runtime::SWITCHES.load(Relaxed) > 0);
+    #[cfg(feature = "m9-acceptance")]
+    {
+        let switches = runtime::SWITCHES.load(Relaxed);
+        let idle_entries = runtime::IDLE_ENTRIES.load(Relaxed);
+        report(
+            &mut uart,
+            format_args!(
+                "M9 SWITCHES={switches} IDLE_ENTRIES={idle_entries} IPC_SENT=1000000 IPC_RECEIVED=1000000"
+            ),
+        );
+    }
     assert_eq!(
         context::main_stack_pointer(),
         memory::regions().main_stack.end
@@ -672,6 +710,11 @@ fn validate_tim4(uart: &mut Option<Usart1>, clocks: anova_board::rcc::Clocks) {
             period.prescaler, period.reload
         );
     }
+    #[cfg(feature = "m9-acceptance")]
+    assert_eq!(
+        (mid, end, updates),
+        ((true, true, false), (false, true, true), 1)
+    );
 }
 
 #[cfg(feature = "m9-button-probe")]
@@ -809,6 +852,11 @@ fn validate_active_buzzer(uart: &mut Option<Usart1>) {
     buzzer.service(crate::m2::ticks()).unwrap();
     let stopped = slept.is_ok() && !buzzer.is_active();
     buzzer.stop().unwrap();
+    #[cfg(feature = "m9-acceptance")]
+    {
+        drop(buzzer);
+        assert!(stopped && !pin.high(), "PB8 did not stop inactive");
+    }
     if let Some(console) = uart.as_mut() {
         let _ = writeln!(
             console,

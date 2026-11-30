@@ -26,7 +26,7 @@ Maintainer-supplied front and rear photographs identify the PCB as Elite ME V6 S
 | WKUP | PA0 / EXTI0 | Internal pull-down, active high; physical EXTI and debounce verified on 2026-11-30. |
 | KEY0 | PE4 / EXTI4 | Internal pull-up, active low; physical EXTI and debounce verified on 2026-11-30. |
 | KEY1 | PE3 / EXTI3 | Internal pull-up, active low; physical EXTI and debounce verified on 2026-11-30. |
-| BEEP | PB8, active buzzer through Q3 | V6 schematic confirms active high and inactive low. Pin readback verified; acoustic retest after seal removal remains open. |
+| BEEP | PB8, active buzzer through Q3 | V6 schematic confirms active high and inactive low. Pin readback verified. The acoustic test failed after seal removal and direct GPIO drive. |
 | Potentiometer | PC1 via jumper 13 / ADC1_IN11 | V6 R7 shares 3V3/GND with the reference rail. C1/ADJ shorted; operator sweep reached 0 to 4094. Absolute voltage comparison remains open. |
 | DS0 / DS1 | PB5 / PE5 | DS0 has prior active-low validation. DS1 polarity awaits measurement. PB5 is also labeled wireless MOSI. |
 | TPAD | PA1 via jumper 12 | Capacitive touch pad, separate from the three mechanical buttons. |
@@ -43,7 +43,8 @@ the following circuit details.
 
 - PB8 drives Q3 (S8050) through R106 (120 ohms), with R312 (10 kilohms) pulling the base to ground. Q3 is the low-side switch for the active buzzer supplied by 3V3. PB8 high enables the buzzer and low is inactive.
 - R7 is a 100-kilohm potentiometer between 3V3 and GND, with its wiper on ADJ. The connector places ADJ beside PC1 for the photographed jumper-13 link.
-- VDDA and VREF+ are supplied from 3V3, with VREF+ connected through R01 (0 ohms). The potentiometer and ADC are therefore ratiometric to the same nominal rail. The schematic does not measure the rail's actual voltage.
+- VDDA and VREF+ share the ADC-side node of R01 (0 ohms to 3V3). VREF- and VSSA use board GND. R7 is a 100 kΩ potentiometer across 3V3 and GND. Measure the ADC-side R01 pad and a verified GND point to establish the actual reference span. The adjacent PC1 and ADJ pins on the lower right header expose the input with jumper 13 installed.
+- J20 pin 10 is a PB8 measurement point if fitted. The [M9 hardware procedure](../validation/M9-hardware-template.md) lists the downstream R106, Q3 and buzzer measurement points.
 - PB6 is also connected to the 24C02 EEPROM's SCL. The verified PB5 LED PWM route avoids an unnecessary output test on this shared I2C connection.
 
 The [2026-12-01 diagnosis](../validation/M9-diagnostics-2026-12-01.md)

@@ -20,25 +20,31 @@ pub(super) fn run(mut led: Led, mut uart: Option<Usart1>, clocks: Clocks) -> ! {
     // SAFETY: The software EXTI check has released these routes. This exclusive
     // diagnostic owns the inputs and leaves all three physical EXTI routes masked.
     let (inputs, _routes) = unsafe { ButtonInputs::init() };
-    let mut wake = Button::new(true, 20, inputs.levels()[0], crate::m2::ticks()).unwrap();
+    let [wake_level, key0_level, _] = inputs.levels();
+    let mut wake = Button::new(true, 20, wake_level, crate::m2::ticks()).unwrap();
+    let mut key0 = Button::new(false, 20, key0_level, crate::m2::ticks()).unwrap();
     if let Some(console) = uart.as_mut() {
         let _ = writeln!(
             console,
-            "[M9][BUZZER][DIAG] READY PRESS_WKUP DC_2S SILENCE_2S PWM_2KHZ_2S\r"
+            "[M9][BUZZER][DIAG] READY KEY0=DC_ONLY WKUP=DC_AND_PWM DC_2S SILENCE_2S PWM_2KHZ_2S\r"
         );
     }
     loop {
         runtime::sleep_ticks(10).unwrap();
-        wake.observe(inputs.levels()[0], crate::m2::ticks(), false);
-        if wake.take_event() == Some(ButtonEvent::Pressed) {
+        let [wake_level, key0_level, _] = inputs.levels();
+        let now = crate::m2::ticks();
+        wake.observe(wake_level, now, false);
+        key0.observe(key0_level, now, false);
+        let pwm_requested = wake.take_event() == Some(ButtonEvent::Pressed);
+        if key0.take_event() == Some(ButtonEvent::Pressed) || pwm_requested {
             led.set(true);
-            diagnose(&mut uart, clocks);
+            diagnose(&mut uart, clocks, pwm_requested);
             led.set(false);
         }
     }
 }
 
-fn diagnose(uart: &mut Option<Usart1>, clocks: Clocks) {
+fn diagnose(uart: &mut Option<Usart1>, clocks: Clocks, pwm_requested: bool) {
     {
         // SAFETY: V6 Q3/R106/R312 document PB8 active-high, inactive-low drive.
         let mut pin = unsafe { ActiveBuzzer::init(false) };
@@ -61,8 +67,17 @@ fn diagnose(uart: &mut Option<Usart1>, clocks: Clocks) {
                 pin.high()
             );
         }
-        runtime::sleep_ticks(2_000).unwrap();
     }
+    if !pwm_requested {
+        return;
+    }
+    runtime::sleep_ticks(2_000).unwrap();
+    let Some(counter) = CycleCounter::probe() else {
+        if let Some(console) = uart.as_mut() {
+            let _ = writeln!(console, "[M9][BUZZER][DIAG] FAIL DWT_UNAVAILABLE\r");
+        }
+        return;
+    };
     let period =
         Period::for_hz(timer_clock(clocks.hclk_hz, clocks.pclk1_hz).unwrap(), 2_000).unwrap();
     let duty = Duty::from_basis_points(period.reload, 5_000).unwrap();
@@ -72,7 +87,6 @@ fn diagnose(uart: &mut Option<Usart1>, clocks: Clocks) {
     unsafe { timer.start_pwm(period, Duty::Inactive, true) };
     let pin = unsafe { BuzzerPwm::init() };
     unsafe { timer.start_pwm(period, duty, true) };
-    let counter = CycleCounter::probe().unwrap();
     let (pass, period_cycles, low_cycles) =
         output_validation::measure(|| pin.high(), &counter, clocks.hclk_hz, 5_000, 2_000);
     if let Some(console) = uart.as_mut() {

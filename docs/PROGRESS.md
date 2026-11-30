@@ -17,7 +17,7 @@ States: planned, in_progress, blocked, implemented (awaiting acceptance), done. 
 | M6 | Synchronization | done |
 | M7 | IPC and timers | done |
 | M8 | Device model | done |
-| M9 | Basic peripherals | in_progress |
+| M9 | Basic peripherals | done |
 | M10 | Buses and DMA | planned |
 | M11 | LCD and touch | planned |
 | M12 | Storage devices | planned |
@@ -69,17 +69,16 @@ maintainer confirmation of the HSI profiles, HSE/PLL No Heap image
 identity and the remaining bench checklist.
 
 
-M9 remains in progress. The [output bench record](validation/M9-outputs-2026-11-30.md)
-adds verified PB5 PWM pin readback, TIM4 update IRQ and timed PB8 drive in
-four HSI/HSE and No Heap/TLSF profiles, using configuration evidence found
-in the existing local ME reference archive. The [physical button run](peripherals/EXTI.md)
-covers HSI No Heap. Audible confirmation, ADC voltage comparison and
-the remaining reliability checks are still open.
-
-
-The [V6-specific diagnosis on 2026-12-01](validation/M9-diagnostics-2026-12-01.md)
-confirms the PB8 active-high circuit from the supplied schematic. Direct
-pin readback verifies its high, low and 2 kHz states, while the maintainer
-reports no sound both before and after removing the paper seal. Buzzer
-acoustic acceptance remains open despite verified PB8 control. ADC calibration and an operator sweep now reach 0 and 4093-4094
-counts, with stable middle readings. Absolute voltage comparison remains open.
+The maintainer closed M9 on 2026-12-01 with the remaining checks deferred.
+In the acoustic test, the maintainer reported
+silence after seal removal and under direct PB8 GPIO drive. Board-level
+fault isolation and an audible retest remain open. The ADC calibrated and
+converted in all four profiles, and the HSI No Heap sweep reached 0 and
+4094. Independent reference and input measurements are pending.
+Historical TIM/PWM and physical button results and remaining reliability
+requirements are in the [hardware matrix](validation/M9-hardware-2026-12-01.md).
+The integrated acceptance image builds in all four clock/heap profiles
+and passed the HSI No Heap UART workload. The other three profiles
+await board execution. The maintainer confirmed physical buttons, cold
+boot and detached operation passed. Per-profile details and logs for
+those checks were not supplied. See the [local verification record](validation/M9-local-2026-12-01.md).

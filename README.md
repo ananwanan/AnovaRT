@@ -33,6 +33,8 @@ M7 adds bounded message queues, interrupt-safe send and one-shot and periodic so
 
 M8 adds a fixed-capacity device registry, transactional resource claims, exclusive handles and LED/USART1 adapters. Use `cargo m8-build` (TLSF) or `cargo m8-no-heap-build` for builds without USART1. The four console-enabled profiles passed local checks and board acceptance. See the [device overview](docs/device/OVERVIEW.md) and [board acceptance record](docs/validation/M8-hardware-2026-11-30.md).
 
+M9 adds GPIO/EXTI buttons, ADC1, timer/PWM and buzzer diagnostics. The maintainer closed M9 with the buzzer acoustic failure, independent ADC measurements and remaining reliability checks recorded for follow-up. See the [M9 hardware record](docs/validation/M9-hardware-2026-12-01.md).
+
 ## Documentation
 - [Roadmap](docs/ROADMAP.md)
 - [Progress](docs/PROGRESS.md)
