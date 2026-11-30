@@ -90,7 +90,7 @@ pub fn run(led: board::Led) -> ! {
     } else {
         Fault::None
     };
-    let (init, mut serial) = m1::initialize(fault, !SILENT_TEST);
+    let (init, mut serial, _rcc) = m1::initialize(fault, !SILENT_TEST);
     nvic::configure_preemption();
     fault::configure();
     SystemException::SvCall.set_priority(priority(8));
@@ -110,6 +110,41 @@ pub fn run(led: board::Led) -> ! {
     // SAFETY: VTOR and the handlers are installed. SysTick and external IRQs
     // are enabled only by the code that owns their state.
     unsafe { interrupt::unmask() };
+    #[cfg(feature = "m10-probe")]
+    {
+        let mut rcc = _rcc;
+        let mut resources = anova_device::ResourceManager::<13>::new();
+        // SAFETY: The explicit board probe profile requires the wiring and
+        // pull-up checks. No scheduled task or external IRQ owns these pins yet.
+        let probe = unsafe {
+            board::buses::probe(
+                &mut rcc,
+                init.clocks,
+                &mut resources,
+                anova_device::Owner::SYSTEM,
+            )
+        };
+        if let Some(uart) = serial.as_mut() {
+            let _ = writeln!(
+                uart,
+                "[M10] probe={probe:?} remaining_claims={}\r",
+                resources.len()
+            );
+            let passed = probe.is_ok_and(|probe| {
+                probe.dma_copy.is_ok()
+                    && probe.eeprom.is_ok()
+                    && probe.eeprom_dma.is_ok()
+                    && probe.jedec.is_ok_and(|id| {
+                        id[0] != 0 && id[0] != 0xff && id[2] == 0x18 && probe.jedec_dma == Ok(id)
+                    })
+            }) && resources.is_empty();
+            let _ = writeln!(
+                uart,
+                "[M10] PROBE {}\r",
+                if passed { "PASS" } else { "FAIL" }
+            );
+        }
+    }
     #[cfg(feature = "m3-test-tlsf")]
     crate::m3::test_handler_rejection(&mut serial);
     if NVIC_TEST {

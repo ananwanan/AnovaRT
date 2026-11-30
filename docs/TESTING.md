@@ -225,3 +225,7 @@ the registry takes ownership of DS0.
 Record acoustic behavior, independent voltage measurements, physical
 buttons, reset, cold boots and detached operation using the
 [M9 hardware procedure](validation/M9-hardware-template.md).
+
+## M10 probe validation
+
+Use [the M10 worksheet](validation/M10-hardware-template.md) for the wiring, UART, reliability and Flash approval procedure. For static ELF checks use `python scripts/check_m7_elf.py <ELF> --m10-probe --heap-bytes 0` (or `12288` for TLSF).

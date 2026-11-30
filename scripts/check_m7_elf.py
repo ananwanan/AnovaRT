@@ -16,12 +16,13 @@ def main():
     parser.add_argument("elf", type=Path)
     parser.add_argument("--heap-bytes", type=int, choices=(0, 12288), default=0)
     parser.add_argument("--objdump", default="llvm-objdump")
+    parser.add_argument("--m10-probe", action="store_true")
     args = parser.parse_args()
 
-    check_m7(args.elf, args.heap_bytes, args.objdump)
+    check_m7(args.elf, args.heap_bytes, args.objdump, args.m10_probe)
 
 
-def check_m7(elf, heap_bytes, objdump):
+def check_m7(elf, heap_bytes, objdump, m10_probe=False):
     heap = bool(heap_bytes)
     sections, symbols, flash_segments, _ = verify(elf, False, heap, True)
     for name in ("M7_STATUS", "M7_LAYOUT", "m4_irq", "M5_REJECTED_CONTEXT", "M5_PERF"):
@@ -53,7 +54,8 @@ def check_m7(elf, heap_bytes, objdump):
     stack_regions = sorted(
         (symbols[f"M7_{name}_STACK"], length, name)
         for name, length in (
-            ("CONTROLLER", 3072), ("IDLE", 512), ("SERVICE", service_stack), ("WORKERS", 4096)
+            ("CONTROLLER", 4096 if m10_probe else 3072),
+            ("IDLE", 512), ("SERVICE", service_stack), ("WORKERS", 4096)
         )
     )
     require(service_stack == 1024, "Unexpected timer service stack budget")

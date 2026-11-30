@@ -42,8 +42,13 @@ static mut CONTROLLER_ID: Option<TaskId> = None;
 static WORKER_PEAK: AtomicU32 = AtomicU32::new(0);
 static EPOCH: [AtomicU32; 2] = [const { AtomicU32::new(0) }; 2];
 static BITS: [AtomicU32; 2] = [const { AtomicU32::new(0) }; 2];
+const CONTROLLER_WORDS: usize = if cfg!(feature = "m10-probe") {
+    1024
+} else {
+    768
+};
 #[unsafe(export_name = "M7_CONTROLLER_STACK")]
-static mut CONTROLLER: StackStorage<768> = StackStorage([0; 768]);
+static mut CONTROLLER: StackStorage<CONTROLLER_WORDS> = StackStorage([0; CONTROLLER_WORDS]);
 #[unsafe(export_name = "M7_IDLE_STACK")]
 static mut IDLE: StackStorage<128> = StackStorage([0; 128]);
 #[unsafe(export_name = "M7_SERVICE_STACK")]

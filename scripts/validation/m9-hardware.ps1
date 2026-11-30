@@ -3,7 +3,7 @@
 param(
     [ValidateSet('hsi-no-heap', 'hsi-tlsf', 'hse-no-heap', 'hse-tlsf')]
     [string] $Profile = 'hsi-no-heap',
-    [ValidateSet('safe', 'button', 'adc', 'buzzer', 'output', 'acceptance')]
+    [ValidateSet('safe', 'button', 'adc', 'buzzer', 'output', 'acceptance', 'm10')]
     [string] $Workload = 'safe',
     [string] $Port,
     [ValidateRange(1, 3600)]
@@ -21,16 +21,17 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 if (!$PSBoundParameters.ContainsKey('TimeoutSeconds')) {
-    $TimeoutSeconds = if ($Workload -in @('safe', 'acceptance')) { 2700 } else { 60 }
+    $TimeoutSeconds = if ($Workload -in @('safe', 'acceptance', 'm10')) { 2700 } else { 60 }
 }
 $feature = @{
     safe = 'm9'; button = 'm9-button-probe'; adc = 'm9-adc-probe'
     buzzer = 'm9-buzzer-diagnostic'; output = 'm9-output-bench'; acceptance = 'm9-acceptance'
+    m10 = 'm10-probe'
 }[$Workload]
 $features = @($feature, 'confirmed-usart1')
 if ($Profile.StartsWith('hse')) { $features += 'confirmed-hse-8mhz' }
 if ($Profile.EndsWith('-tlsf')) { $features += 'heap-tlsf' }
-$target = "target/m9-closure-build/$Workload/$Profile"
+$target = if ($Workload -eq 'm10') { "target/m10/$Profile" } else { "target/m9-closure-build/$Workload/$Profile" }
 $elf = "$target/thumbv7m-none-eabi/release/anova-firmware"
 $buildArgs = @('build', '--locked', '--release', '--target', 'thumbv7m-none-eabi',
     '-p', 'anova-firmware', '--features', ($features -join ','), '--target-dir', $target)
@@ -45,6 +46,9 @@ if ($DryRun) {
 }
 if (!$BuildOnly -and !$AuthorizeFlash) {
     throw 'Programming overwrites Flash. Confirm board, BOOT0, jumper placement and backup before passing -AuthorizeFlash.'
+}
+if ($Workload -eq 'm10' -and !$BuildOnly -and !$Port) {
+    throw 'Specify the confirmed USART1 COM port for the M10 board probe.'
 }
 
 Push-Location $root
@@ -123,7 +127,7 @@ try {
         $chunk = $uart.ReadExisting()
         if ($chunk.Length -gt 0) {
             [IO.File]::AppendAllText($raw, $chunk)
-            if ($Workload -in @('safe', 'acceptance') -and !$echoSent) {
+            if ($Workload -in @('safe', 'acceptance', 'm10') -and !$echoSent) {
                 $tail += $chunk
                 if ($tail.Contains('Send one uppercase U within 120 seconds for echo')) {
                     $uart.Write('U')
@@ -152,6 +156,7 @@ try {
         adc = '^\[M9\]\[ADC\]\[PROBE\] RAW='
         buzzer = '^\[M9\]\[BUZZER\].*READY'
         output = '^\[M9\]\[OUTPUT\] COMPLETE\b'
+        m10 = '^\[M10\] PROBE PASS\s*$'
     }
     if (!(Select-String -LiteralPath $raw -Pattern $markers[$Workload] -Quiet)) {
         throw 'UART timed out before the workload marker.'
@@ -170,6 +175,9 @@ try {
                 throw "UART timed out before marker $marker"
             }
         }
+    }
+    if ($Workload -eq 'm10' -and !(Select-String -LiteralPath $raw -Pattern '^\[M8\] PASS\s*$' -Quiet)) {
+        throw 'UART timed out before the M8 regression marker.'
     }
     Write-Run 'RESULT CAPTURE COMPLETE. Evaluate physical checks and acceptance separately.'
 } catch {

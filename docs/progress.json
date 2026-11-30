@@ -283,9 +283,9 @@
       "depends_on": [
         "M9"
       ],
-      "status": "planned",
+      "status": "in_progress",
       "acceptance": "SPI, I2C and DMA; test timeouts, errors and buffer lifetimes.",
-      "evidence": []
+      "evidence": ["docs/buses/PLAN.md"]
     },
     {
       "id": "M11",

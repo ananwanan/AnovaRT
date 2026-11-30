@@ -64,3 +64,7 @@ The package provides board configuration evidence. Its example implementations
 were inspected without copying them into AnovaRT. The timer and waveform
 validation use the project's own Rust MMIO implementation. See the
 [output bench record](../validation/M9-outputs-2026-11-30.md) for results.
+
+## M10 bus routes
+
+The V6 schematic shows 25Q128 U6 on SPI2 with PB12 CS, and 24C02 U8 on PB6/PB7. There is a shared SPI2 route to the wireless header. See [M10 bus resources](../buses/OVERVIEW.md) for the pin and DMA table, and the [hardware worksheet](../validation/M10-hardware-template.md) for board checks.

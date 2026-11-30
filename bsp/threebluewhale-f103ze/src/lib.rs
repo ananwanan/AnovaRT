@@ -111,3 +111,6 @@ pub mod memory;
 
 #[cfg(all(target_os = "none", feature = "device-model"))]
 pub mod devices;
+
+#[cfg(all(target_os = "none", feature = "m10-probe"))]
+pub mod buses;

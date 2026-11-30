@@ -35,6 +35,8 @@ M8 新增固定容量设备注册中心、事务式资源申请、独占设备�
 
 M9 增加 GPIO/EXTI 按键、ADC1、定时器/PWM 和蜂鸣器诊断。维护者已关闭 M9。蜂鸣器发声测试失败，ADC 独立测量和剩余可靠性验证留待后续处理。详见 [M9 真机验收记录](docs/validation/M9-hardware-2026-12-01.md)。
 
+M10 开发中。V6 专用探针可验证 SPI2、I2C1 的轮询及 DMA 路径。详见 [M10 总线说明](docs/buses/OVERVIEW.md)。
+
 ## 项目文档
 以下开发文档统一使用英语：
 - [开发路线图](docs/ROADMAP.md)

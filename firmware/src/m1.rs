@@ -28,7 +28,7 @@ pub fn run(mut led: board::Led) -> ! {
         Fault::None
     };
 
-    let (init, mut serial) = initialize(fault, true);
+    let (init, mut serial, _) = initialize(fault, true);
     let clocks = init.clocks;
     if panic_test {
         panic!("M1 panic diagnostic test");
@@ -54,7 +54,7 @@ pub fn run(mut led: board::Led) -> ! {
 pub(crate) fn initialize(
     fault: Fault,
     use_console: bool,
-) -> (board::rcc::ClockInit, Option<Usart1>) {
+) -> (board::rcc::ClockInit, Option<Usart1>, board::rcc::Rcc) {
     // SAFETY: Startup calls this once, with configurable interrupts masked.
     // Initial LED setup completed all RCC accesses before ownership transfers.
     let mut rcc = unsafe { board::rcc::Rcc::after_reset() };
@@ -74,7 +74,7 @@ pub(crate) fn initialize(
         CONSOLE_READY.store(true, Ordering::Release);
         let _ = banner(uart, init);
     }
-    (init, serial)
+    (init, serial, rcc)
 }
 
 #[cfg(not(feature = "m5"))]

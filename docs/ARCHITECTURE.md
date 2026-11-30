@@ -118,3 +118,7 @@ one driver at a time to callbacks outside the critical section. The
 validated M7 scheduler and timer service provide the existing task and
 time services. See the [device overview](device/OVERVIEW.md) and
 [resource contract](device/RESOURCE.md).
+
+## M10 bus probe
+
+The STM32F1 HAL provides polling and DMA data paths. The V6 BSP binds the onboard devices and claims resources atomically for the boot-time probe. See [bus ownership and DMA lifetime](buses/OVERVIEW.md).

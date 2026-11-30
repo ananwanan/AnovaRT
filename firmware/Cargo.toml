@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [features]
+m10-probe = ["m9", "confirmed-usart1", "anova-board/m10-probe"]
 m9 = ["m8"]
 m9-acceptance = ["m9-output-bench", "confirmed-m9-potentiometer", "m7-test-wrap"]
 m9-tim-probe = ["m9", "confirmed-usart1"]
