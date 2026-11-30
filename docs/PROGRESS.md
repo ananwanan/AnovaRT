@@ -77,4 +77,5 @@ converted in all four profiles, and the HSI No Heap sweep reached 0 and
 Historical TIM/PWM and physical button results and remaining reliability
 requirements are in the [hardware matrix](validation/M9-hardware-2026-12-01.md).
 The integrated acceptance image builds in all four clock/heap profiles
-and awaits board execution. See the [local verification record](validation/M9-local-2026-12-01.md).
+and passed the HSI No Heap UART workload. The other three profiles
+await board execution. See the [local verification record](validation/M9-local-2026-12-01.md).

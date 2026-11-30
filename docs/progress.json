@@ -259,6 +259,12 @@
       "acceptance": "GPIO, buttons, EXTI, ADC, PWM and buzzer; verify on hardware.",
       "evidence": [
         {
+          "commit": "68711e5a4e613a948f6786108052a86c55ccb509",
+          "environment": "Elite ME V6, HSI No Heap, verified Flash and 30-minute attached UART capture; integrated IPC, ADC and registry stress completed",
+          "result": "partial",
+          "artifact": "docs/validation/M9-hardware-2026-12-01.md"
+        },
+        {
           "commit": "1c8469a2a40fb122f7fb49dfc771eda57c3c16b3",
           "environment": "Windows x64, STM32 thumbv7m-none-eabi; host checks, four-profile Release builds and target Clippy; integrated firmware not run on hardware",
           "result": "partial",
