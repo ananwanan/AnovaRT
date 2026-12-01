@@ -52,6 +52,7 @@ impl Timing {
 mod hardware {
     use super::*;
     use crate::dma;
+    use crate::poll::Budget;
     use anova_cortex_m::interrupt::critical_section;
 
     const PE: u16 = 1;
@@ -66,6 +67,10 @@ mod hardware {
     const RXNE: u16 = 1 << 6;
     const TXE: u16 = 1 << 7;
     const CR1: usize = 0;
+    const CR2: usize = 4;
+    const ITERREN: u16 = 1 << 8;
+    const DMAEN: u16 = 1 << 11;
+    const LAST: u16 = 1 << 12;
     const DR: usize = 0x10;
     const SR1: usize = 0x14;
     const SR2: usize = 0x18;
@@ -74,6 +79,15 @@ mod hardware {
     pub enum Instance {
         I2c1,
         I2c2,
+    }
+
+    impl Instance {
+        fn base(self) -> usize {
+            match self {
+                Self::I2c1 => 0x4000_5400,
+                Self::I2c2 => 0x4000_5800,
+            }
+        }
     }
 
     pub struct I2c {
@@ -98,17 +112,38 @@ mod hardware {
         /// open-drain pins and pull-ups for the requested bus speed.
         pub unsafe fn new(instance: Instance, pclk: u32, speed: Speed) -> Result<Self, Error> {
             let timing = Timing::new(pclk, speed)?;
-            let base = match instance {
-                Instance::I2c1 => 0x4000_5400,
-                Instance::I2c2 => 0x4000_5800,
+            let mut bus = Self {
+                base: instance.base(),
+                timing,
             };
-            let mut bus = Self { base, timing };
             bus.reset();
             Ok(bus)
         }
 
         pub fn shutdown(mut self) {
             self.write_reg(CR1, 0);
+        }
+
+        /// Masks an asserted master error source without clearing SR1. The
+        /// waiting task reads the failure and performs STOP or reset.
+        ///
+        /// # Safety
+        /// Call from the instance's installed error ISR with a live DMA
+        /// transaction. Exclude the ISR during setup and teardown.
+        pub unsafe fn take_error_irq(instance: Instance) -> bool {
+            let base = instance.base();
+            let cr2 = core::ptr::without_provenance_mut::<u16>(base + CR2);
+            let sr1 = core::ptr::without_provenance::<u16>(base + SR1);
+            // SAFETY: The active owner grants the ISR access to these
+            // aligned registers. SR1 error flags remain available to it.
+            unsafe {
+                let control = cr2.read_volatile();
+                if control & ITERREN == 0 || Self::check_errors(sr1.read_volatile()).is_ok() {
+                    return false;
+                }
+                cr2.write_volatile(control & !ITERREN);
+            }
+            true
         }
 
         /// Runs an I2C transaction with a DMA data phase. Read requires at
@@ -127,6 +162,34 @@ mod hardware {
             count: usize,
             budget: &mut u32,
         ) -> Result<(), DmaError> {
+            // SAFETY: The caller owns the channel and DMA buffer through stop.
+            unsafe {
+                self.transfer_dma_with(
+                    address,
+                    phase,
+                    channel,
+                    memory,
+                    count,
+                    &mut dma::Completion::polling(budget),
+                )
+            }
+        }
+
+        /// Runs a master transfer using the supplied DMA completion policy.
+        ///
+        /// # Safety
+        /// The caller owns the mapped channel and DMA buffer until confirmed
+        /// stop. The IRQ policy owns DMA and I2C error routes and excludes
+        /// them during setup and teardown.
+        pub unsafe fn transfer_dma_with(
+            &mut self,
+            address: u8,
+            phase: DmaPhase<'_>,
+            channel: &mut dma::DmaChannel,
+            memory: u32,
+            count: usize,
+            completion: &mut dma::Completion<'_>,
+        ) -> Result<(), DmaError> {
             let read = matches!(phase, DmaPhase::Read { .. });
             if read && count < 2 {
                 return Err(DmaError::Channel(dma::Error::Count));
@@ -144,9 +207,10 @@ mod hardware {
                 peripheral_increment: false,
                 circular: false,
                 priority: dma::Priority::High,
-                interrupts: false,
+                interrupts: completion.irq.is_some(),
                 half_interrupt: false,
             };
+            let budget = &mut completion.poll;
             self.wait_idle(address, budget).map_err(DmaError::Bus)?;
             // SAFETY: Request mapping and range are checked by start. The
             // caller owns the buffer and hardware channel through shutdown.
@@ -161,37 +225,52 @@ mod hardware {
                     self.write_reg(CR1, PE | ACK);
                 }
                 self.address(address, read, budget).map_err(DmaError::Bus)?;
-                self.write_reg(4, self.timing.freq | (1 << 11) | (u16::from(read) << 12));
+                let last = if read { LAST } else { 0 };
+                let errors = if completion.irq.is_some() { ITERREN } else { 0 };
+                self.write_reg(CR2, self.timing.freq | DMAEN | last | errors);
                 self.clear_addr();
-                loop {
-                    Self::check_errors(self.read_reg(SR1)).map_err(DmaError::Bus)?;
-                    let events = channel.events();
-                    if events & 8 != 0 {
-                        return Err(DmaError::Channel(dma::Error::Transfer));
+                if let Some(wait) = completion.irq.as_mut() {
+                    let finished = wait();
+                    if !matches!(finished, Err(dma::Error::Timeout | dma::Error::Cancelled)) {
+                        Self::check_errors(self.read_reg(SR1)).map_err(DmaError::Bus)?;
                     }
-                    if events & 2 != 0 {
-                        break;
-                    }
-                    if *budget == 0 {
-                        return Err(DmaError::Channel(dma::Error::Timeout));
-                    }
-                    *budget -= 1;
+                    finished.map_err(DmaError::Channel)?;
+                } else {
+                    self.poll_dma(channel, budget)?;
                 }
                 if !read {
                     self.wait(BTF, budget).map_err(DmaError::Bus)?;
                 }
                 Ok(())
             })();
-            self.write_reg(4, self.timing.freq);
+            self.write_reg(CR2, self.timing.freq);
             let stopped = channel.stop().map_err(DmaError::Channel);
             let result = stopped.and(result).and_then(|()| {
                 self.write_reg(CR1, PE | STOP);
                 self.wait_stop(budget).map_err(DmaError::Bus)
             });
             if let Err(error) = result {
-                self.abort(error == DmaError::Bus(Error::Arbitration), budget);
+                self.abort(error == DmaError::Bus(Error::Arbitration));
             }
             result
+        }
+
+        fn poll_dma(
+            &self,
+            channel: &dma::DmaChannel,
+            budget: &mut Budget<'_>,
+        ) -> Result<(), DmaError> {
+            while budget.step() {
+                Self::check_errors(self.read_reg(SR1)).map_err(DmaError::Bus)?;
+                let events = channel.events();
+                if events & dma::TRANSFER_ERROR != 0 {
+                    return Err(DmaError::Channel(dma::Error::Transfer));
+                }
+                if events & dma::COMPLETE != 0 {
+                    return Ok(());
+                }
+            }
+            Err(DmaError::Channel(dma::Error::Timeout))
         }
 
         /// With no read buffer, this writes (or performs an address-only probe).
@@ -202,6 +281,16 @@ mod hardware {
             tx: &[u8],
             rx: &mut [u8],
             budget: &mut u32,
+        ) -> Result<(), Error> {
+            self.write_read_bounded(address, tx, rx, &mut Budget::iterations(budget))
+        }
+
+        pub fn write_read_bounded(
+            &mut self,
+            address: u8,
+            tx: &[u8],
+            rx: &mut [u8],
+            budget: &mut Budget<'_>,
         ) -> Result<(), Error> {
             self.wait_idle(address, budget)?;
             let result = (|| {
@@ -216,44 +305,47 @@ mod hardware {
                 self.wait_stop(budget)
             })();
             if let Err(error) = result {
-                self.abort(error == Error::Arbitration, budget);
+                self.abort(error == Error::Arbitration);
             }
             result
         }
 
-        fn wait_idle(&self, address: u8, budget: &mut u32) -> Result<(), Error> {
+        fn wait_idle(&self, address: u8, budget: &mut Budget<'_>) -> Result<(), Error> {
             if !(0x08..=0x77).contains(&address) {
                 return Err(Error::InvalidAddress);
             }
             while self.read_reg(SR2) & 2 != 0 {
-                if *budget == 0 {
+                if !budget.step() {
                     return Err(Error::Busy);
                 }
-                *budget -= 1;
             }
             Ok(())
         }
 
-        fn wait_stop(&mut self, budget: &mut u32) -> Result<(), Error> {
+        fn wait_stop(&mut self, budget: &mut Budget<'_>) -> Result<(), Error> {
             while self.read_reg(CR1) & STOP != 0 {
-                if *budget == 0 {
+                if !budget.step() {
                     return Err(Error::Timeout);
                 }
-                *budget -= 1;
             }
             self.write_reg(CR1, PE);
             Ok(())
         }
 
-        fn abort(&mut self, arbitration_lost: bool, budget: &mut u32) {
+        fn abort(&mut self, arbitration_lost: bool) {
             if !arbitration_lost && self.read_reg(SR2) & 1 != 0 {
                 self.write_reg(CR1, PE | STOP);
-                let _ = self.wait_stop(budget);
+                let _ = self.wait_stop(&mut Budget::iterations(&mut 2_048));
             }
             self.reset();
         }
 
-        fn transmit(&mut self, address: u8, tx: &[u8], budget: &mut u32) -> Result<(), Error> {
+        fn transmit(
+            &mut self,
+            address: u8,
+            tx: &[u8],
+            budget: &mut Budget<'_>,
+        ) -> Result<(), Error> {
             self.address(address, false, budget)?;
             self.clear_addr();
             for &byte in tx {
@@ -266,7 +358,12 @@ mod hardware {
             Ok(())
         }
 
-        fn receive(&mut self, address: u8, rx: &mut [u8], budget: &mut u32) -> Result<(), Error> {
+        fn receive(
+            &mut self,
+            address: u8,
+            rx: &mut [u8],
+            budget: &mut Budget<'_>,
+        ) -> Result<(), Error> {
             let control = PE | if rx.len() == 2 { POS } else { 0 } | ACK;
             self.write_reg(CR1, control);
             self.address(address, true, budget)?;
@@ -313,7 +410,15 @@ mod hardware {
             Ok(())
         }
 
-        fn address(&mut self, address: u8, read: bool, budget: &mut u32) -> Result<(), Error> {
+        fn address(
+            &mut self,
+            address: u8,
+            read: bool,
+            budget: &mut Budget<'_>,
+        ) -> Result<(), Error> {
+            if !budget.step() {
+                return Err(Error::Timeout);
+            }
             self.write_reg(CR1, self.read_reg(CR1) | START);
             self.wait(SB, budget)?;
             self.write_reg(DR, u16::from(address) * 2 + u16::from(read));
@@ -325,9 +430,8 @@ mod hardware {
             let _ = self.read_reg(SR2);
         }
 
-        fn wait(&self, mask: u16, budget: &mut u32) -> Result<(), Error> {
-            while *budget != 0 {
-                *budget -= 1;
+        fn wait(&self, mask: u16, budget: &mut Budget<'_>) -> Result<(), Error> {
+            while budget.step() {
                 let status = self.read_reg(SR1);
                 Self::check_errors(status)?;
                 if status & mask != 0 {
@@ -343,6 +447,9 @@ mod hardware {
                 (8, Error::Bus),
                 (10, Error::Nack),
                 (11, Error::Overrun),
+                (12, Error::Bus),
+                (14, Error::Timeout),
+                (15, Error::Bus),
             ] {
                 if status & (1 << bit) != 0 {
                     return Err(error);
@@ -354,7 +461,7 @@ mod hardware {
         fn reset(&mut self) {
             self.write_reg(CR1, SWRST);
             self.write_reg(CR1, 0);
-            self.write_reg(4, self.timing.freq);
+            self.write_reg(CR2, self.timing.freq);
             self.write_reg(8, 1 << 14);
             self.write_reg(0x1c, self.timing.ccr);
             self.write_reg(0x20, self.timing.trise);

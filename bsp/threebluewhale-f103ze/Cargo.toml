@@ -5,6 +5,8 @@ edition.workspace = true
 license.workspace = true
 
 [features]
+m10-shared-bus = ["dep:anova-device"]
+m10-shared-i2c = ["m10-shared-bus"]
 m10-i2c-pull-probe = []
 device-model = ["dep:anova-device"]
 confirmed-hse-8mhz = []

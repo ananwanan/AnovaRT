@@ -18,9 +18,19 @@ m2_external_dispatch:
     cmp r0, #{high}
     beq.w {high_handler}
 .endif
- .if {m10_dma_irq}
+.if {m10_shared_bus}
+    cmp r0, #14
+    blo 1f
+    cmp r0, #17
+    bls.w m10_bus_dma_irq
+1:
+.elseif {m10_dma_irq}
     cmp r0, #14
     beq.w m10_dma_irq
+.endif
+.if {m10_shared_i2c}
+    cmp r0, #32
+    beq.w m10_bus_i2c_error_irq
 .endif
  .if {m9}
     cmp r0, #6

@@ -36,7 +36,7 @@ extern "C" fn cancel_dma_wait(_: u32) {
 }
 
 #[unsafe(no_mangle)]
-extern "C" fn m10_dma_irq() {
+pub(super) extern "C" fn m10_dma_irq() {
     // SAFETY: Only the DMA copy validation owns this route. The task masks
     // the interrupt across all channel mutations and clears it before reuse.
     let events = unsafe { dma::DmaChannel::take_irq(CHANNEL) };

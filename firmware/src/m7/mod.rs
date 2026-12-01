@@ -16,6 +16,8 @@ mod dma_validation;
 mod exti_validation;
 #[cfg(feature = "m9-output-bench")]
 mod output_validation;
+#[cfg(feature = "m10-shared-bus")]
+pub(crate) mod shared_bus;
 
 use anova_board::{Led, irq, memory, usart::Usart1};
 use anova_cortex_m::{context, cycles::CycleCounter, interrupt, nvic::Priority, systick};
@@ -44,7 +46,7 @@ static mut CONTROLLER_ID: Option<TaskId> = None;
 static WORKER_PEAK: AtomicU32 = AtomicU32::new(0);
 static EPOCH: [AtomicU32; 2] = [const { AtomicU32::new(0) }; 2];
 static BITS: [AtomicU32; 2] = [const { AtomicU32::new(0) }; 2];
-const CONTROLLER_WORDS: usize = if cfg!(feature = "m10-dma-irq") {
+const CONTROLLER_WORDS: usize = if cfg!(any(feature = "m10-dma-irq", feature = "m10-shared-bus")) {
     1024
 } else {
     768
@@ -64,6 +66,8 @@ struct Signals {
     stress: Queue,
     ack: [Semaphore; 2],
     event: EventFlags,
+    #[cfg(feature = "m10-shared-bus")]
+    bus_event: EventFlags,
 }
 
 struct Setup {
@@ -112,6 +116,8 @@ pub fn run(
         stress: Queue::new(16).unwrap(),
         ack: [Semaphore::new(0, 1).unwrap(), Semaphore::new(0, 1).unwrap()],
         event: EventFlags::new().unwrap(),
+        #[cfg(feature = "m10-shared-bus")]
+        bus_event: EventFlags::new().unwrap(),
     };
     // SAFETY: Boot publishes state once and lends disjoint static stacks.
     unsafe {
@@ -354,6 +360,8 @@ extern "C" fn controller(_: u32) {
     systick::start(hclk, anova_kernel::time::TICK_HZ).unwrap();
     #[cfg(feature = "m10-dma-irq")]
     dma_validation::run(&mut uart, signals().event);
+    #[cfg(feature = "m10-shared-bus")]
+    shared_bus::validation::run(&mut uart, clocks);
     let Signals {
         queue,
         stress,

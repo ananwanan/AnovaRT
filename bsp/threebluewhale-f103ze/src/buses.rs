@@ -9,6 +9,9 @@ use anova_stm32f1::{
     i2c, spi,
 };
 
+#[cfg(feature = "m10-shared-bus")]
+pub mod shared;
+
 const PINS: [u8; 6] = [6, 7, 12, 13, 14, 15];
 
 #[derive(Debug)]

@@ -3,7 +3,7 @@
 param(
     [ValidateSet('hsi-no-heap', 'hsi-tlsf', 'hse-no-heap', 'hse-tlsf')]
     [string] $Profile = 'hsi-no-heap',
-    [ValidateSet('safe', 'button', 'adc', 'buzzer', 'output', 'acceptance', 'm10', 'm10-dma')]
+    [ValidateSet('safe', 'button', 'adc', 'buzzer', 'output', 'acceptance', 'm10', 'm10-dma', 'm10-shared')]
     [string] $Workload = 'safe',
     [string] $Port,
     [ValidateRange(1, 3600)]
@@ -30,6 +30,7 @@ $feature = @{
     buzzer = 'm9-buzzer-diagnostic'; output = 'm9-output-bench'; acceptance = 'm9-acceptance'
     m10 = 'm10-probe'
     'm10-dma' = 'm10-dma-irq'
+    'm10-shared' = 'm10-shared-bus'
 }[$Workload]
 $features = @($feature, 'confirmed-usart1')
 if ($Profile.StartsWith('hse')) { $features += 'confirmed-hse-8mhz' }
@@ -37,6 +38,7 @@ if ($Profile.EndsWith('-tlsf')) { $features += 'heap-tlsf' }
 $target = switch ($Workload) {
     'm10' { "target/m10/$Profile" }
     'm10-dma' { "target/m10/dma-irq/$Profile" }
+    'm10-shared' { "target/m10/shared-bus/$Profile" }
     default { "target/m9-closure-build/$Workload/$Profile" }
 }
 $elf = "$target/thumbv7m-none-eabi/release/anova-firmware"
@@ -130,11 +132,15 @@ try {
     $timer = [Diagnostics.Stopwatch]::StartNew()
     $echoSent = $false
     $tail = ''
+    $earlyMarker = @{
+        'm10-dma' = '^\[M10\] DMA IRQ (?:PASS|FAIL).*remaining_claims=\d+\s*$'
+        'm10-shared' = '^\[M10\] SHARED BUS (?:PASS|FAIL).*worker-PSP=\d+\s*$'
+    }[$Workload]
     while ($timer.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
         $chunk = $uart.ReadExisting()
         if ($chunk.Length -gt 0) {
             [IO.File]::AppendAllText($raw, $chunk)
-            if ($Workload -eq 'm10-dma' -and (Select-String -LiteralPath $raw -Pattern '^\[M10\] DMA IRQ (?:PASS|FAIL).*remaining_claims=\d+\s*$' -Quiet)) {
+            if ($earlyMarker -and (Select-String -LiteralPath $raw -Pattern $earlyMarker -Quiet)) {
                 break
             }
             if ($Workload -in @('safe', 'acceptance', 'm10') -and !$echoSent) {
@@ -168,6 +174,7 @@ try {
         output = '^\[M9\]\[OUTPUT\] COMPLETE\b'
         m10 = '^\[M10\] PROBE PASS\s*$'
         'm10-dma' = '^\[M10\] DMA IRQ PASS .*remaining_claims=0\s*$'
+        'm10-shared' = '^\[M10\] SHARED BUS PASS .*controller-PSP=\d+ worker-PSP=\d+\s*$'
     }
     if (!(Select-String -LiteralPath $raw -Pattern $markers[$Workload] -Quiet)) {
         throw 'UART timed out before the workload marker.'

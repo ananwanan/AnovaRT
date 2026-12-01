@@ -115,7 +115,30 @@ pub enum Error {
     Configuration,
     Active,
     Timeout,
+    Cancelled,
     Transfer,
+}
+
+pub const COMPLETE: u32 = 1 << 1;
+pub const TRANSFER_ERROR: u32 = 1 << 3;
+
+/// The interrupt policy runs after the peripheral enables its DMA requests.
+/// It must return only after masking its NVIC routes, including on error.
+/// The controller driver always disables requests and stops the channels.
+#[cfg(target_os = "none")]
+pub struct Completion<'a> {
+    pub poll: crate::poll::Budget<'a>,
+    pub irq: Option<&'a mut dyn FnMut() -> Result<(), Error>>,
+}
+
+#[cfg(target_os = "none")]
+impl<'a> Completion<'a> {
+    pub fn polling(steps: &'a mut u32) -> Self {
+        Self {
+            poll: crate::poll::Budget::iterations(steps),
+            irq: None,
+        }
+    }
 }
 
 pub struct Config {

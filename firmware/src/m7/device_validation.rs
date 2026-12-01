@@ -26,7 +26,9 @@ const TEST_REQUESTS: &[Request] = &[
 const MOCK_REQUESTS: &[Request] = &[Request::exclusive(Resource::Dma(1))];
 const MOCK_NAME: &str = "mock";
 
-enum Driver {
+pub(super) enum Driver {
+    #[cfg(feature = "m10-shared-bus")]
+    Bus(super::shared_bus::BusDriver),
     #[cfg(feature = "confirmed-m9-potentiometer")]
     Pot(devices::potentiometer::Potentiometer),
     Led(devices::LedDevice),
@@ -41,6 +43,8 @@ enum Driver {
 impl Device for Driver {
     fn init(&mut self) -> Result<()> {
         match self {
+            #[cfg(feature = "m10-shared-bus")]
+            Self::Bus(driver) => driver.init(),
             Self::Led(driver) => driver.init(),
             #[cfg(feature = "confirmed-m9-potentiometer")]
             Self::Pot(driver) => driver.init(),
@@ -51,6 +55,8 @@ impl Device for Driver {
 
     fn deinit(&mut self) -> Result<()> {
         match self {
+            #[cfg(feature = "m10-shared-bus")]
+            Self::Bus(driver) => driver.deinit(),
             Self::Led(driver) => driver.deinit(),
             #[cfg(feature = "confirmed-m9-potentiometer")]
             Self::Pot(driver) => driver.deinit(),
@@ -72,6 +78,8 @@ impl Device for Driver {
 
     fn close(&mut self) -> Result<()> {
         match self {
+            #[cfg(feature = "m10-shared-bus")]
+            Self::Bus(driver) => driver.close(),
             Self::Led(driver) => driver.close(),
             #[cfg(feature = "confirmed-m9-potentiometer")]
             Self::Pot(driver) => driver.close(),
@@ -101,17 +109,33 @@ impl Device for Driver {
             _ => None,
         }
     }
+
+    #[cfg(feature = "m10-shared-bus")]
+    fn spi(&mut self) -> Option<&mut dyn anova_device::SpiBus> {
+        match self {
+            Self::Bus(driver) => driver.spi(),
+            _ => None,
+        }
+    }
+
+    #[cfg(feature = "m10-shared-i2c")]
+    fn i2c(&mut self) -> Option<&mut dyn anova_device::I2cBus> {
+        match self {
+            Self::Bus(driver) => driver.i2c(),
+            _ => None,
+        }
+    }
 }
 
 type Table = Registry<Driver, DEVICES, CLAIMS>;
-struct BoardAccess(UnsafeCell<Table>);
+pub(super) struct BoardAccess(UnsafeCell<Table>);
 
 // SAFETY: Single-core Thread Mode shares the table only inside PRIMASK
 // sections. There are no ISR, NMI or fault-handler table accesses. The
 // access closure cannot return references into the table.
 unsafe impl Sync for BoardAccess {}
 
-static MODEL: Service<BoardAccess> = Service(BoardAccess(UnsafeCell::new(Table::new())));
+pub(super) static MODEL: Service<BoardAccess> = Service(BoardAccess(UnsafeCell::new(Table::new())));
 static MAX_MASKED: AtomicU32 = AtomicU32::new(0);
 static MASKED_SAMPLES: AtomicU32 = AtomicU32::new(0);
 static MEASURE: AtomicU32 = AtomicU32::new(0);
@@ -205,7 +229,7 @@ fn register_mock(driver: Driver, requests: &'static [Request]) -> Result<anova_d
 }
 
 #[inline(never)]
-fn unregister(id: anova_device::DeviceId) -> Result<()> {
+pub(super) fn unregister(id: anova_device::DeviceId) -> Result<()> {
     MODEL.0.with(|t| t.unregister(id))??;
     Ok(())
 }
@@ -592,11 +616,26 @@ fn open_pot(clocks: anova_board::rcc::Clocks) -> Result<(anova_device::DeviceId,
     // SAFETY: The V6 schematic connects the on-board pot to 3V3/GND and its
     // ADJ jumper to PC1. This early profile exclusively owns the ADC resources.
     let driver = Driver::Pot(unsafe { pot::Potentiometer::new(clocks) });
+    open_registered(pot::info(), driver, pot::REQUESTS)
+}
+
+#[cfg(any(
+    feature = "m9-adc-probe",
+    feature = "m9-acceptance",
+    feature = "m10-shared-bus"
+))]
+pub(super) fn open_registered(
+    info: DeviceInfo,
+    driver: Driver,
+    requests: &'static [Request],
+) -> Result<(anova_device::DeviceId, DeviceHandle)> {
     let id = MODEL
         .0
-        .with(|table| table.register(pot::info(), driver, pot::REQUESTS))??;
+        .with(|table| table.register(info, driver, requests))??;
     if let Err(error) = MODEL.init(id) {
-        unregister(id)?;
+        if error != Error::Faulted {
+            unregister(id)?;
+        }
         return Err(error);
     }
     match MODEL.open(id) {

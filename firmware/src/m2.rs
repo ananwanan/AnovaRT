@@ -146,6 +146,8 @@ pub fn run(led: board::Led) -> ! {
     }
     #[cfg(feature = "m10-dma-irq")]
     _rcc.enable(board::rcc::Peripheral::Dma1);
+    #[cfg(feature = "m10-shared-bus")]
+    board::buses::shared::enable_clocks(&mut _rcc);
     #[cfg(feature = "m3-test-tlsf")]
     crate::m3::test_handler_rejection(&mut serial);
     if NVIC_TEST {
@@ -249,7 +251,7 @@ fn report(serial: &mut Option<board::usart::Usart1>, test: &str, details: &str) 
 }
 
 #[cfg(feature = "m4")]
-#[cfg(feature = "m7-test-wrap")]
+#[cfg(any(feature = "m7-test-wrap", feature = "m10-shared-bus"))]
 pub(crate) fn seed_wrap() {
     assert!(!interrupt::interrupts_enabled());
     CLOCK.set_test_ticks(u32::MAX - 2);
@@ -330,6 +332,8 @@ global_asm!(
     m4 = const cfg!(feature = "m4") as u8,
     m9 = const cfg!(feature = "m9") as u8,
     m10_dma_irq = const cfg!(feature = "m10-dma-irq") as u8,
+    m10_shared_bus = const cfg!(feature = "m10-shared-bus") as u8,
+    m10_shared_i2c = const cfg!(feature = "m10-shared-i2c") as u8,
     test_irq = const (NVIC_TEST || CRITICAL_TEST) as u8,
     low = const LOW.number(),
     high = const HIGH.number(),

@@ -15,12 +15,15 @@ param(
     [switch] $DryRun,
     [Parameter(ParameterSetName = 'Program')]
     [switch] $AuthorizeFlash,
-    [switch] $DmaIrqOnly
+    [switch] $DmaIrqOnly,
+    [switch] $SharedBus
 )
 
+if ($DmaIrqOnly -and $SharedBus) { throw 'Select one M10 workload.' }
 if (!$PSBoundParameters.ContainsKey("OutputDirectory")) {
     $PSBoundParameters["OutputDirectory"] = $OutputDirectory
 }
-$workload = if ($DmaIrqOnly) { 'm10-dma' } else { 'm10' }
+$workload = if ($SharedBus) { 'm10-shared' } elseif ($DmaIrqOnly) { 'm10-dma' } else { 'm10' }
 $null = $PSBoundParameters.Remove('DmaIrqOnly')
+$null = $PSBoundParameters.Remove('SharedBus')
 & "$PSScriptRoot/m9-hardware.ps1" -Workload $workload @PSBoundParameters

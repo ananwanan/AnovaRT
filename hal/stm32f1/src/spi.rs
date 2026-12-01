@@ -54,6 +54,7 @@ mod hardware {
     use super::*;
     use crate::dma;
     use crate::gpio::Gpio;
+    use crate::poll::Budget;
 
     #[derive(Clone, Copy)]
     pub enum Instance {
@@ -184,6 +185,30 @@ mod hardware {
             count: usize,
             budget: &mut u32,
         ) -> Result<(), DmaError> {
+            // SAFETY: The caller owns both channels and the DMA buffers.
+            unsafe {
+                self.transfer_dma_with(
+                    channels,
+                    addresses,
+                    count,
+                    &mut dma::Completion::polling(budget),
+                )
+            }
+        }
+
+        /// Exchanges full-duplex frames under the supplied completion policy.
+        ///
+        /// # Safety
+        /// The caller owns both mapped channels and both DMA buffers until
+        /// confirmed stop. The IRQ policy must serialize flag writes against
+        /// setup and teardown and obey the completion contract.
+        pub unsafe fn transfer_dma_with(
+            &mut self,
+            channels: [&mut dma::DmaChannel; 2],
+            addresses: [u32; 2],
+            count: usize,
+            completion: &mut dma::Completion<'_>,
+        ) -> Result<(), DmaError> {
             let [rx, tx] = channels;
             let [destination, source] = addresses;
             let (rx_request, tx_request) = match self.base {
@@ -202,7 +227,7 @@ mod hardware {
                 peripheral_increment: false,
                 circular: false,
                 priority: dma::Priority::High,
-                interrupts: false,
+                interrupts: completion.irq.is_some(),
                 half_interrupt: false,
             };
             let rx_config = config(rx_request);
@@ -224,18 +249,14 @@ mod hardware {
             };
             let result = result.map_err(DmaError::Channel).and_then(|()| {
                 self.write(4, 3);
-                while *budget != 0 {
-                    *budget -= 1;
-                    let rx_events = rx.events();
-                    let tx_events = tx.events();
-                    if (rx_events | tx_events) & 8 != 0 {
-                        return Err(DmaError::Channel(dma::Error::Transfer));
-                    }
-                    if (rx_events & tx_events) & 2 != 0 {
-                        return self.wait(0x82, 2, budget).map_err(DmaError::Spi);
-                    }
-                }
-                Err(DmaError::Channel(dma::Error::Timeout))
+                let finished = if let Some(wait) = completion.irq.as_mut() {
+                    wait()
+                } else {
+                    Self::poll_dma(rx, tx, &mut completion.poll)
+                };
+                finished.map_err(DmaError::Channel)?;
+                self.wait(0x82, 2, &mut completion.poll)
+                    .map_err(DmaError::Spi)
             });
             self.write(4, 0);
             let tx_stopped = tx.stop();
@@ -245,6 +266,24 @@ mod hardware {
             }
             tx_stopped.and(rx_stopped).map_err(DmaError::Channel)?;
             result
+        }
+
+        fn poll_dma(
+            rx: &dma::DmaChannel,
+            tx: &dma::DmaChannel,
+            budget: &mut Budget<'_>,
+        ) -> Result<(), dma::Error> {
+            while budget.step() {
+                let rx_events = rx.events();
+                let tx_events = tx.events();
+                if (rx_events | tx_events) & dma::TRANSFER_ERROR != 0 {
+                    return Err(dma::Error::Transfer);
+                }
+                if (rx_events & tx_events) & dma::COMPLETE != 0 {
+                    return Ok(());
+                }
+            }
+            Err(dma::Error::Timeout)
         }
 
         /// Runs a complete full-duplex exchange. Empty TX supplies dummy 0xff.
@@ -322,7 +361,7 @@ mod hardware {
                 for i in 0..len {
                     transfer(self, i, budget)?;
                 }
-                self.wait(0x82, 2, budget)
+                self.wait(0x82, 2, &mut Budget::iterations(budget))
             })();
             if result.is_err() {
                 self.recover();
@@ -331,9 +370,10 @@ mod hardware {
         }
 
         fn frame(&mut self, value: u16, budget: &mut u32) -> Result<u16, Error> {
-            self.wait(2, 2, budget)?;
+            let mut budget = Budget::iterations(budget);
+            self.wait(2, 2, &mut budget)?;
             self.write(12, value);
-            self.wait(1, 1, budget)?;
+            self.wait(1, 1, &mut budget)?;
             Ok(self.read(12))
         }
 
@@ -345,9 +385,8 @@ mod hardware {
             self.write(0, self.cr1 | SPE);
         }
 
-        fn wait(&self, mask: u16, expected: u16, budget: &mut u32) -> Result<(), Error> {
-            while *budget != 0 {
-                *budget -= 1;
+        fn wait(&self, mask: u16, expected: u16, budget: &mut Budget<'_>) -> Result<(), Error> {
+            while budget.step() {
                 let status = self.read(8);
                 if status & (1 << 5) != 0 {
                     return Err(Error::ModeFault);
