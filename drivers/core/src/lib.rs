@@ -94,6 +94,8 @@ impl DeviceCapabilities {
     pub const ANALOG_INPUT: Self = Self(4);
     pub const SPI: Self = Self(8);
     pub const I2C: Self = Self(16);
+    pub const DISPLAY: Self = Self(32);
+    pub const TOUCH: Self = Self(64);
 
     pub const fn union(self, other: Self) -> Self {
         Self(self.0 | other.0)
@@ -148,6 +150,12 @@ pub trait Device {
     fn i2c(&mut self) -> Option<&mut dyn I2cBus> {
         None
     }
+    fn display(&mut self) -> Option<&mut dyn display::DisplayDevice> {
+        None
+    }
+    fn touch(&mut self) -> Option<&mut dyn touch::TouchDevice> {
+        None
+    }
 }
 
 pub trait CharacterDevice {
@@ -166,6 +174,8 @@ pub trait OutputPin {
 
 pub mod button;
 pub mod buzzer;
+pub mod display;
+pub mod touch;
 
 pub trait AnalogInput {
     fn sample(&mut self) -> Result<u16>;

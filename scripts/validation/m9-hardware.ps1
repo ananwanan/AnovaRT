@@ -3,7 +3,7 @@
 param(
     [ValidateSet('hsi-no-heap', 'hsi-tlsf', 'hse-no-heap', 'hse-tlsf')]
     [string] $Profile = 'hsi-no-heap',
-    [ValidateSet('safe', 'button', 'adc', 'buzzer', 'output', 'acceptance', 'm10', 'm10-dma', 'm10-shared')]
+    [ValidateSet('safe', 'button', 'adc', 'buzzer', 'output', 'acceptance', 'm10', 'm10-dma', 'm10-shared', 'm11')]
     [string] $Workload = 'safe',
     [string] $Port,
     [ValidateRange(1, 3600)]
@@ -11,6 +11,7 @@ param(
     [ValidateRange(10, 4000)]
     [int] $SwdSpeed = 100,
     [string] $OutputDirectory = 'target/m9-closure',
+    [switch] $FullRegression,
     [Parameter(ParameterSetName = 'Build')]
     [switch] $BuildOnly,
     [Parameter(ParameterSetName = 'Preview')]
@@ -22,8 +23,9 @@ param(
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+if ($FullRegression -and $Workload -ne 'm11') { throw 'FullRegression is available for the M11 workload.' }
 if (!$PSBoundParameters.ContainsKey('TimeoutSeconds')) {
-    $TimeoutSeconds = if ($Workload -in @('safe', 'acceptance', 'm10')) { 2700 } else { 60 }
+    $TimeoutSeconds = if ($FullRegression -or $Workload -in @('safe', 'acceptance', 'm10')) { 2700 } else { 60 }
 }
 $feature = @{
     safe = 'm9'; button = 'm9-button-probe'; adc = 'm9-adc-probe'
@@ -31,14 +33,17 @@ $feature = @{
     m10 = 'm10-probe'
     'm10-dma' = 'm10-dma-irq'
     'm10-shared' = 'm10-shared-bus'
+    m11 = 'm11-acceptance'
 }[$Workload]
-$features = @($feature, 'confirmed-usart1')
+$features = @($feature)
+if ($Workload -ne 'm11') { $features += 'confirmed-usart1' }
 if ($Profile.StartsWith('hse')) { $features += 'confirmed-hse-8mhz' }
 if ($Profile.EndsWith('-tlsf')) { $features += 'heap-tlsf' }
 $target = switch ($Workload) {
     'm10' { "target/m10/$Profile" }
     'm10-dma' { "target/m10/dma-irq/$Profile" }
     'm10-shared' { "target/m10/shared-bus/$Profile" }
+    'm11' { "target/m11/$Profile" }
     default { "target/m9-closure-build/$Workload/$Profile" }
 }
 $elf = "$target/thumbv7m-none-eabi/release/anova-firmware"
@@ -56,8 +61,8 @@ if ($DryRun) {
 if (!$BuildOnly -and !$AuthorizeFlash) {
     throw 'Programming overwrites Flash. Confirm board, BOOT0, jumper placement and backup before passing -AuthorizeFlash.'
 }
-if ($Workload.StartsWith('m10') -and !$BuildOnly -and !$Port) {
-    throw 'Specify the confirmed USART1 COM port for the M10 board probe.'
+if (($Workload.StartsWith('m10') -or $Workload -eq 'm11') -and !$BuildOnly -and !$Port) {
+    throw 'Specify the confirmed USART1 COM port for the selected board workload.'
 }
 
 Push-Location $root
@@ -135,7 +140,11 @@ try {
     $earlyMarker = @{
         'm10-dma' = '^\[M10\] DMA IRQ (?:PASS|FAIL).*remaining_claims=\d+\s*$'
         'm10-shared' = '^\[M10\] SHARED BUS (?:PASS|FAIL).*worker-PSP=\d+\s*$'
+        'm11' = '^\[M11\] SUMMARY (?:BLOCKED software=PASS physical=BLOCKED visual=PENDING|FAIL software=.*)\s*$'
     }[$Workload]
+    if ($FullRegression) {
+        $earlyMarker = '^\[M8\] PASS\s*$|^\[M11\] SUMMARY FAIL\b|^\[(?:PANIC|FAULT)\]'
+    }
     while ($timer.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
         $chunk = $uart.ReadExisting()
         if ($chunk.Length -gt 0) {
@@ -143,7 +152,7 @@ try {
             if ($earlyMarker -and (Select-String -LiteralPath $raw -Pattern $earlyMarker -Quiet)) {
                 break
             }
-            if ($Workload -in @('safe', 'acceptance', 'm10') -and !$echoSent) {
+            if (($FullRegression -or $Workload -in @('safe', 'acceptance', 'm10')) -and !$echoSent) {
                 $tail += $chunk
                 if ($tail.Contains('Send one uppercase U within 120 seconds for echo')) {
                     $uart.Write('U')
@@ -162,7 +171,7 @@ try {
     if (!(Select-String -LiteralPath $raw -Pattern "^\[M7\] CLOCK $expectedClock Hz HEAP=$expectedHeap\b" -Quiet)) {
         throw 'Requested clock and heap were not confirmed in UART capture.'
     }
-    $failures = @(Select-String -LiteralPath $raw -Pattern '^\[(?:M[12789]|M10|PANIC|FAULT)\].*\b(?:FAIL|PANIC|HardFault|BusFault|UsageFault)\b|^\[(?:PANIC|FAULT)\]')
+    $failures = @(Select-String -LiteralPath $raw -Pattern '^\[(?:M[12789]|M10|M11|PANIC|FAULT)\].*\b(?:FAIL|PANIC|HardFault|BusFault|UsageFault)\b|^\[(?:PANIC|FAULT)\]')
     foreach ($failure in $failures) { Write-Run "UART FAILURE $($failure.Line)" }
     if ($failures.Count -gt 0) { throw 'UART reported a failure.' }
     $markers = @{
@@ -175,6 +184,7 @@ try {
         m10 = '^\[M10\] PROBE PASS\s*$'
         'm10-dma' = '^\[M10\] DMA IRQ PASS .*remaining_claims=0\s*$'
         'm10-shared' = '^\[M10\] SHARED BUS PASS .*controller-PSP=\d+ worker-PSP=\d+\s*$'
+        'm11' = '^\[M11\] SUMMARY BLOCKED software=PASS physical=BLOCKED visual=PENDING\s*$'
     }
     if (!(Select-String -LiteralPath $raw -Pattern $markers[$Workload] -Quiet)) {
         throw 'UART timed out before the workload marker.'
@@ -196,6 +206,13 @@ try {
     }
     if ($Workload -eq 'm10') {
         foreach ($marker in @('^\[M8\] PASS\s*$', '^\[M10\] DMA IRQ PASS .*remaining_claims=0\s*$')) {
+            if (!(Select-String -LiteralPath $raw -Pattern $marker -Quiet)) {
+                throw "UART timed out before marker $marker"
+            }
+        }
+    }
+    if ($FullRegression) {
+        foreach ($marker in @('^\[M7\] QUEUE STRESS PASS count=1000000\b', '^\[M7\] PASS\s*$', '^\[M8\] PASS\s*$')) {
             if (!(Select-String -LiteralPath $raw -Pattern $marker -Quiet)) {
                 throw "UART timed out before marker $marker"
             }

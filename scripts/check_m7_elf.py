@@ -17,9 +17,10 @@ def main():
     parser.add_argument("--heap-bytes", type=int, choices=(0, 12288), default=0)
     parser.add_argument("--objdump", default="llvm-objdump")
     parser.add_argument("--m10-probe", action="store_true")
+    parser.add_argument("--m11", action="store_true")
     args = parser.parse_args()
 
-    check_m7(args.elf, args.heap_bytes, args.objdump, args.m10_probe)
+    check_m7(args.elf, args.heap_bytes, args.objdump, args.m10_probe or args.m11)
 
 
 def check_m7(elf, heap_bytes, objdump, m10_probe=False):

@@ -104,6 +104,20 @@ m9-adc-probe-build = "build --locked --release --target thumbv7m-none-eabi -p an
 m9-buzzer-diagnostic-build = "build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m9-buzzer-diagnostic --target-dir target/m9-buzzer-diagnostic"
 m9-acceptance-build = "build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m9-acceptance --target-dir target/m9-acceptance"
 
+m11-build = "build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m11,heap-tlsf --target-dir target/m11/safe-tlsf"
+m11-run = "run --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m11,heap-tlsf --target-dir target/m11/safe-tlsf"
+m11-no-heap-build = "build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m11 --target-dir target/m11/safe-no-heap"
+m11-no-heap-run = "run --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m11 --target-dir target/m11/safe-no-heap"
+m11-hsi-console-build = "build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m11-acceptance,heap-tlsf --target-dir target/m11/hsi-tlsf"
+m11-hsi-console-run = "run --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m11-acceptance,heap-tlsf --target-dir target/m11/hsi-tlsf"
+m11-hsi-console-no-heap-build = "build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m11-acceptance --target-dir target/m11/hsi-no-heap"
+m11-hsi-console-no-heap-run = "run --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m11-acceptance --target-dir target/m11/hsi-no-heap"
+m11-board-build = "build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m11-acceptance,confirmed-hse-8mhz,heap-tlsf --target-dir target/m11/hse-tlsf"
+m11-board-run = "run --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m11-acceptance,confirmed-hse-8mhz,heap-tlsf --target-dir target/m11/hse-tlsf"
+m11-board-no-heap-build = "build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m11-acceptance,confirmed-hse-8mhz --target-dir target/m11/hse-no-heap"
+m11-board-no-heap-run = "run --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m11-acceptance,confirmed-hse-8mhz --target-dir target/m11/hse-no-heap"
+m11-acceptance-build = "m11-hsi-console-no-heap-build"
+
 [target.thumbv7m-none-eabi]
 runner = [
     "probe-rs",

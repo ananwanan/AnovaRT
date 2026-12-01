@@ -27,6 +27,10 @@ const MOCK_REQUESTS: &[Request] = &[Request::exclusive(Resource::Dma(1))];
 const MOCK_NAME: &str = "mock";
 
 pub(super) enum Driver {
+    #[cfg(feature = "m11")]
+    Lcd(super::display_validation::DiagnosticDisplay),
+    #[cfg(feature = "m11")]
+    Touch(super::display_validation::DiagnosticTouch),
     #[cfg(feature = "m10-shared-bus")]
     Bus(super::shared_bus::BusDriver),
     #[cfg(feature = "confirmed-m9-potentiometer")]
@@ -43,6 +47,10 @@ pub(super) enum Driver {
 impl Device for Driver {
     fn init(&mut self) -> Result<()> {
         match self {
+            #[cfg(feature = "m11")]
+            Self::Lcd(driver) => driver.init(),
+            #[cfg(feature = "m11")]
+            Self::Touch(driver) => driver.init(),
             #[cfg(feature = "m10-shared-bus")]
             Self::Bus(driver) => driver.init(),
             Self::Led(driver) => driver.init(),
@@ -55,6 +63,10 @@ impl Device for Driver {
 
     fn deinit(&mut self) -> Result<()> {
         match self {
+            #[cfg(feature = "m11")]
+            Self::Lcd(driver) => driver.deinit(),
+            #[cfg(feature = "m11")]
+            Self::Touch(driver) => driver.deinit(),
             #[cfg(feature = "m10-shared-bus")]
             Self::Bus(driver) => driver.deinit(),
             Self::Led(driver) => driver.deinit(),
@@ -78,6 +90,8 @@ impl Device for Driver {
 
     fn close(&mut self) -> Result<()> {
         match self {
+            #[cfg(feature = "m11")]
+            Self::Lcd(_) | Self::Touch(_) => Ok(()),
             #[cfg(feature = "m10-shared-bus")]
             Self::Bus(driver) => driver.close(),
             Self::Led(driver) => driver.close(),
@@ -106,6 +120,22 @@ impl Device for Driver {
     fn output(&mut self) -> Option<&mut dyn OutputPin> {
         match self {
             Self::Led(driver) => driver.output(),
+            _ => None,
+        }
+    }
+
+    #[cfg(feature = "m11")]
+    fn display(&mut self) -> Option<&mut dyn anova_device::display::DisplayDevice> {
+        match self {
+            Self::Lcd(driver) => driver.display(),
+            _ => None,
+        }
+    }
+
+    #[cfg(feature = "m11")]
+    fn touch(&mut self) -> Option<&mut dyn anova_device::touch::TouchDevice> {
+        match self {
+            Self::Touch(driver) => driver.touch(),
             _ => None,
         }
     }

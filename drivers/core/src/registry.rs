@@ -212,6 +212,40 @@ impl Operation {
 }
 
 impl<A> Service<A> {
+    /// Borrow the display for a complete operation, outside registry metadata access.
+    pub fn with_display<D: Device, const N: usize, const R: usize, T>(
+        &self,
+        handle: DeviceHandle,
+        operation: impl FnOnce(&mut dyn crate::display::DisplayDevice) -> Result<T>,
+    ) -> Result<T>
+    where
+        A: Access<D, N, R>,
+    {
+        self.operate(
+            handle.id,
+            Operation::Io(handle.sequence, DeviceCapabilities::DISPLAY),
+            |driver| operation(driver.display().ok_or(Error::Unsupported)?),
+        )
+        .map(|(value, _)| value)
+    }
+
+    /// Borrow the event reader outside registry metadata access.
+    pub fn read_touch<D: Device, const N: usize, const R: usize>(
+        &self,
+        handle: DeviceHandle,
+        wait: crate::touch::TouchWait,
+    ) -> Result<crate::touch::TouchEvent>
+    where
+        A: Access<D, N, R>,
+    {
+        self.operate(
+            handle.id,
+            Operation::Io(handle.sequence, DeviceCapabilities::TOUCH),
+            |driver| driver.touch().ok_or(Error::Unsupported)?.read_event(wait),
+        )
+        .map(|(value, _)| value)
+    }
+
     #[inline(never)]
     fn begin<D, const N: usize, const R: usize>(
         &self,

@@ -64,6 +64,109 @@ fn info(name: &str) -> DeviceInfo {
 }
 
 #[test]
+fn display_and_touch_capabilities_validate_handles_and_restore_loans() {
+    use crate::{
+        display::{Dimensions, DisplayDevice, Orientation, Rect, Rgb565},
+        touch::{TouchDevice, TouchEvent, TouchWait},
+    };
+
+    struct Panel;
+
+    impl Device for Panel {
+        fn init(&mut self) -> Result<()> {
+            Ok(())
+        }
+
+        fn deinit(&mut self) -> Result<()> {
+            Ok(())
+        }
+
+        fn display(&mut self) -> Option<&mut dyn DisplayDevice> {
+            Some(self)
+        }
+
+        fn touch(&mut self) -> Option<&mut dyn TouchDevice> {
+            Some(self)
+        }
+    }
+
+    impl DisplayDevice for Panel {
+        fn dimensions(&self) -> Dimensions {
+            Dimensions::new(1, 1)
+        }
+
+        fn orientation(&self) -> Orientation {
+            Orientation::Deg0
+        }
+
+        fn set_orientation(&mut self, _: Orientation, _: u32) -> Result<()> {
+            Err(Error::Unsupported)
+        }
+
+        fn fill_rect(&mut self, _: Rect, _: Rgb565, _: u32) -> Result<()> {
+            Err(Error::Timeout)
+        }
+
+        fn write_pixels(&mut self, _: Rect, _: &[Rgb565], _: u32) -> Result<()> {
+            Err(Error::Unsupported)
+        }
+    }
+
+    impl TouchDevice for Panel {
+        fn read_event(&mut self, wait: TouchWait) -> Result<TouchEvent> {
+            assert_eq!(wait, TouchWait::NoWait);
+            Err(Error::WouldBlock)
+        }
+    }
+
+    let model = Service(Local::<Panel, 1, 1>(RefCell::new(Registry::new())));
+    let id = model
+        .0
+        .with(|table| {
+            table.register(
+                DeviceInfo {
+                    name: DeviceName::new("panel").unwrap(),
+                    class: DeviceClass::Display,
+                    capabilities: DeviceCapabilities::DISPLAY.union(DeviceCapabilities::TOUCH),
+                },
+                Panel,
+                CLAIMS,
+            )
+        })
+        .unwrap()
+        .unwrap();
+    model.init(id).unwrap();
+    let handle = model.open(id).unwrap();
+    let fill = model.with_display(handle, |display| {
+        // Access can re-enter the registry while the driver is out on loan.
+        assert_eq!(
+            model.read_touch(handle, TouchWait::NoWait),
+            Err(Error::Busy)
+        );
+        display.clear(Rgb565::BLACK, 100)
+    });
+    assert_eq!(fill, Err(Error::Timeout));
+    assert_eq!(
+        model.read_touch(handle, TouchWait::NoWait),
+        Err(Error::WouldBlock)
+    );
+    model.close(handle).unwrap();
+    assert_eq!(
+        model.with_display(handle, |_| Ok(())),
+        Err(Error::InvalidHandle)
+    );
+    assert_eq!(
+        model.read_touch(handle, TouchWait::NoWait),
+        Err(Error::InvalidHandle)
+    );
+    model.deinit(id).unwrap();
+    assert_eq!(
+        model.0.with(|table| table.resource_usage()).unwrap(),
+        (0, 1)
+    );
+}
+
+#[test]
 fn bus_loan_returns_after_cancel_and_preserves_claims_when_faulted() {
     struct Bus<'a> {
         hook: &'a dyn Fn(),

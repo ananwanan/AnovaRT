@@ -10,6 +10,8 @@ pub(crate) mod runtime;
 mod buzzer_validation;
 #[cfg(feature = "m8")]
 mod device_validation;
+#[cfg(feature = "m11")]
+mod display_validation;
 #[cfg(feature = "m10-dma-irq")]
 mod dma_validation;
 #[cfg(feature = "m9")]
@@ -46,7 +48,11 @@ static mut CONTROLLER_ID: Option<TaskId> = None;
 static WORKER_PEAK: AtomicU32 = AtomicU32::new(0);
 static EPOCH: [AtomicU32; 2] = [const { AtomicU32::new(0) }; 2];
 static BITS: [AtomicU32; 2] = [const { AtomicU32::new(0) }; 2];
-const CONTROLLER_WORDS: usize = if cfg!(any(feature = "m10-dma-irq", feature = "m10-shared-bus")) {
+const CONTROLLER_WORDS: usize = if cfg!(any(
+    feature = "m10-dma-irq",
+    feature = "m10-shared-bus",
+    feature = "m11"
+)) {
     1024
 } else {
     768
@@ -362,6 +368,8 @@ extern "C" fn controller(_: u32) {
     dma_validation::run(&mut uart, signals().event);
     #[cfg(feature = "m10-shared-bus")]
     shared_bus::validation::run(&mut uart, clocks);
+    #[cfg(feature = "m11")]
+    let led = display_validation::run(led, &mut uart, hclk);
     let Signals {
         queue,
         stress,
