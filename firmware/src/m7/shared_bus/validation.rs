@@ -124,6 +124,18 @@ fn validate_spi(spi: SharedSpi, phase: &mut &'static str) -> Result<()> {
     reclaim(waiter);
     ensure(owner_blocked && donated && RESULTS.load(Relaxed) == OWNER_OK | WAITER_OK)?;
 
+    *phase = "lock-timeout";
+    RESULTS.store(0, Relaxed);
+    let owner = spawn(0, 5, long_reader, 0);
+    let owner_blocked = wait_for_dma(owner);
+    let waiter = spawn(1, 1, short_reader, 1);
+    let donated =
+        runtime::state(waiter) == Ok(State::Blocked) && runtime::task_priority(owner) == Ok(1);
+    reclaim(waiter);
+    let revoked = runtime::task_priority(owner) == Ok(5);
+    reclaim(owner);
+    ensure(owner_blocked && donated && revoked && RESULTS.load(Relaxed) == OWNER_OK | WAITER_OK)?;
+
     *phase = "cancel";
     RESULTS.store(0, Relaxed);
     let cancelled = spawn(0, 5, long_reader, 1);
@@ -178,10 +190,16 @@ extern "C" fn long_reader(cancel: u32) {
     }
 }
 
-extern "C" fn short_reader(_: u32) {
+extern "C" fn short_reader(expire: u32) {
     // SAFETY: The controller published the session before spawning.
     let spi = unsafe { (&raw const SPI).read().unwrap() };
-    if read_jedec(spi).is_ok() && runtime::sync::check_exit().is_ok() {
+    let valid = if expire == 0 {
+        read_jedec(spi).is_ok()
+    } else {
+        let mut rx = [0xa5; 4];
+        spi.transfer(&JEDEC_COMMAND, &mut rx, 3) == Err(Error::Timeout) && rx == [0xa5; 4]
+    };
+    if valid && runtime::sync::check_exit().is_ok() {
         RESULTS.fetch_or(WAITER_OK, Relaxed);
     }
 }
