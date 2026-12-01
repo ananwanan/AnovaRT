@@ -235,3 +235,18 @@ priority donation, lock expiry, a transfer deadline across tick wrap,
 cancellation, task exit, resource release and stale handles. It ends UART
 capture after the shared bus marker. The later M7/M8 stress markers are
 recorded by the full regression procedure.
+
+## M11 LCD and touch verification
+
+Run `cargo test --locked --workspace --features anova-firmware/m11-acceptance,anova-kernel/ipc-timers`
+and strict host Clippy with the same features. Build all four clock and
+heap configurations and check each ELF with
+`python scripts/check_m7_elf.py <ELF> --m11 --heap-bytes 0` or
+`--heap-bytes 12288` for TLSF. The pin-safe diagnostic exercises model
+LCD rendering, touch message delivery and overflow, registry rollback and
+contention on the STM32 scheduler.
+
+Use the [M11 hardware worksheet](validation/M11-hardware-template.md) to
+capture diagnostic UART and record controller identities, physical
+display and input results, performance, and reliability. Physical
+acceptance and the M10 dependency remain open.

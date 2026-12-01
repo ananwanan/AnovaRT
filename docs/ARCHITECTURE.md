@@ -127,3 +127,18 @@ the controller's priority-inheritance mutex before the registry loans
 the driver. DMA interrupts publish scheduler event bits. Cleanup stops
 the peripheral requests and DMA before releasing the loan and lock.
 See [bus ownership and DMA lifetime](buses/OVERVIEW.md).
+
+## M11 display and touch
+
+The portable device layer owns RGB565 rendering, window clipping,
+orientation, touch calibration and event sequencing. A display capability
+loans one open driver for an entire operation. A touch worker can publish
+to an M7 queue while the independent event reader holds its registry
+loan. IRQs may notify a future worker without executing panel or touch
+transactions. See the [display](display/OVERVIEW.md) and
+[touch](touch/OVERVIEW.md) overviews.
+
+The STM32 diagnostic uses a software panel and synthetic touch on the
+real scheduler, registry and IPC. LCD and touch pins remain untouched
+pending the installed module's electrical and controller evidence. See
+the [V6 hardware identification](display/HARDWARE.md).

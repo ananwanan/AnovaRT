@@ -298,9 +298,13 @@
       "depends_on": [
         "M10"
       ],
-      "status": "planned",
+      "status": "in_progress",
       "acceptance": "Identify controllers, implement partial drawing and calibration; verify solid colors, text and coordinates.",
-      "evidence": []
+      "blocker": "Installed LCD and touch module identity and electrical parameters are unconfirmed. M10 board acceptance is still open.",
+      "evidence": [
+        "docs/display/HARDWARE.md",
+        "docs/validation/M11-local-2026-12-02.md"
+      ]
     },
     {
       "id": "M12",

@@ -11,6 +11,8 @@
 | OutputPin | Requests a physical logic level. DS0 is active-low, so set_high(true) extinguishes it. |
 | SpiBus | One select-to-release exchange using the client's absolute tick deadline. The scheduled V6 endpoint supports up to 260 bytes per transaction. Equal TX/RX lengths are required when both slices are present. |
 | I2cBus | One 7-bit write/read with repeated START when both phases exist. The scheduled V6 endpoint supports up to 260 bytes per phase and returns Nack or ArbitrationLost for those conditions. |
+| DisplayDevice | `Service::with_display` holds one validated display loan across the callback. Drawing uses bounded RGB565 windows and an absolute deadline. |
+| TouchDevice | `Service::read_touch` accepts a nonblocking or finite tick budget. Independent touch production can wake the reader while it holds a device loan. |
 
 The firmware adapter allows privileged Thread Mode with interrupts
 enabled. All opens are exclusive. A second open returns ResourceBusy.
@@ -47,7 +49,7 @@ terminates execution.
 
 Future capabilities can follow the existing narrow optional traits and
 capability bits. InputPin, AdcDevice, PwmDevice,
-DisplayDevice, BlockDevice and NetworkDevice will need their own
+BlockDevice and NetworkDevice will need their own
 buffering, timing, ownership and context contracts.
 
 The scheduled bus facade acquires a priority-inheritance lock before using

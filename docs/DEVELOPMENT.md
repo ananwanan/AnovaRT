@@ -148,3 +148,23 @@ to build the scheduled SPI2 validation. The `m10-shared-i2c` firmware
 feature adds the scheduled I2C1 endpoint and a read-only EEPROM check.
 Build it locally with `cargo build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m10-shared-i2c`.
 Enable this profile on the board after confirming the external pull-ups.
+
+## M11 pin-safe diagnostics
+
+`cargo m11-build` and `cargo m11-no-heap-build` use HSI and leave USART1
+disabled. The four console builds use the same diagnostic with independent
+ELF paths. Each row has a `-run` alias that replaces `-build` and programs
+Flash after operator approval.
+
+| Clock | Heap | Build alias | Profile directory under `target/m11` |
+| --- | --- | --- | --- |
+| HSI 8 MHz | No Heap | `cargo m11-hsi-console-no-heap-build` | `hsi-no-heap` |
+| HSI 8 MHz | TLSF | `cargo m11-hsi-console-build` | `hsi-tlsf` |
+| HSE/PLL 72 MHz | No Heap | `cargo m11-board-no-heap-build` | `hse-no-heap` |
+| HSE/PLL 72 MHz | TLSF | `cargo m11-board-build` | `hse-tlsf` |
+
+`m11` enables the software diagnostic and `m11-acceptance` adds confirmed
+USART1. No feature applies LCD or touch pin configuration. The
+`m11-acceptance-build` alias selects HSI with No Heap. See the
+[M11 test procedure](validation/M11-hardware-template.md) for UART
+capture, image verification and SWD commands.

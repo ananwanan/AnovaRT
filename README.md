@@ -37,6 +37,8 @@ M9 adds GPIO/EXTI buttons, ADC1, timer/PWM and buzzer diagnostics. The maintaine
 
 M10 is in progress. The V6 firmware has registry-backed shared SPI2 and I2C1 with priority inheritance and interrupt-driven DMA waits. I2C1 board validation awaits external pull-ups. See the [M10 bus overview](docs/buses/OVERVIEW.md).
 
+M11 is in progress. The display and touch foundations support RGB565 partial drawing, a static pixel cat, touch filtering and calibration, and bounded events through the device registry. The pin-safe diagnostic runs under the STM32 scheduler. Physical panel drivers await identification of the installed LCD and touch module. See the [display overview](docs/display/OVERVIEW.md) and [touch overview](docs/touch/OVERVIEW.md).
+
 ## Documentation
 - [Roadmap](docs/ROADMAP.md)
 - [Progress](docs/PROGRESS.md)

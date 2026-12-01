@@ -13,7 +13,9 @@ M1 uses the following operator-confirmed configuration inputs. The maintainer re
 
 The MCU data sheet establishes the default pin functions. Continuity, board documentation or measurements must establish the PCB connection and signal levels. Windows enumeration of an ST-Link VCP does not establish its MCU-side routing. See [ST RM0008](https://www.st.com/resource/en/reference_manual/rm0008-.pdf) and the [M1 bench procedure](../TESTING.md#m1-hardware-acceptance).
 
-Verify LCD controller, resolution, touch controller, bus, other peripherals and pins against schematics, markings or measurements before implementing BSP bindings. Confirm whether original firmware requires backup before flashing.
+Verify module identity, pinout and electrical requirements before enabling
+physical LCD or touch access. See the [M11 connector evidence](#m11-lcd-and-touch-routes).
+Confirm whether original firmware requires backup before flashing.
 
 This board is the only current development, build, flash, debug and hardware acceptance target. See [platform support policy](README.md). Deferred boards do not change the STM32 resource budget or acceptance requirements.
 
@@ -73,3 +75,17 @@ The scheduled SPI2 profile uses the fitted U6 and requires the wireless
 header disconnected. Scheduled I2C1 is an explicit additional feature.
 Confirm external 3.3 V pull-ups and released-high PB6/PB7 before using it
 on the board.
+
+## M11 LCD and touch routes
+
+The revision V6 schematic shows a 2×17 TFT connector routed to 16-bit
+FSMC with PG12/NE4 for chip select, PG0/A10 for register select, PD5 and
+PD4 for write and read, PB0 for backlight control, and the board `NRST`
+for reset. The touch signals reach PB1, PB2, PF9, PF10 and PF11. PB2 also
+serves as `BOOT1`. The PA1 touch pad is a separate circuit.
+
+The controller identities, resolution, backlight polarity and the
+installed module's interface are still open. Current M11 firmware uses
+software test fixtures and leaves the connector untouched. The
+[hardware identification record](../display/HARDWARE.md) contains the
+complete pinout, source evidence and module details needed for a binding.

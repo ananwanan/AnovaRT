@@ -19,7 +19,7 @@ States: planned, in_progress, blocked, implemented (awaiting acceptance), done. 
 | M8 | Device model | done |
 | M9 | Basic peripherals | done |
 | M10 | Buses and DMA | in_progress |
-| M11 | LCD and touch | planned |
+| M11 | LCD and touch | in_progress |
 | M12 | Storage devices | planned |
 | M13 | Communications | planned |
 | M14 | File systems | planned |
@@ -95,3 +95,11 @@ and passed the HSI No Heap UART workload. The other three profiles
 await board execution. The maintainer confirmed physical buttons, cold
 boot and detached operation passed. Per-profile details and logs for
 those checks were not supplied. See the [local verification record](validation/M9-local-2026-12-01.md).
+
+M11 adds portable display and touch capabilities. The pin-safe diagnostic
+passed its software workload in all four STM32 clock and heap profiles.
+See the [verification record](validation/M11-local-2026-12-02.md).
+The V6 connector routing is documented, and the installed display and
+touch controllers remain unidentified. Physical acceptance awaits this
+evidence and M10 closure. See the [hardware identification](display/HARDWARE.md)
+and [acceptance worksheet](validation/M11-hardware-template.md).
