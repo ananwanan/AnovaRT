@@ -34,8 +34,8 @@ States: planned, in_progress, blocked, implemented (awaiting acceptance), done. 
 
 M10 has four locally verified firmware builds. The first board image read
 the SPI NOR JEDEC ID using polling and DMA and passed DMA word copies.
-I2C held SCL low, and a subsequent DMA IRQ image stopped before producing
-its result. The firmware ordering fix awaits SWD recovery and a rerun.
+I2C reported SCL held low. The corrected DMA IRQ image passed on HSI No
+Heap after SWD recovery, and the post-run SWD read also passed.
 See the [M10 local checks](validation/M10-local-2026-12-01.md) and
 [partial hardware evidence](validation/M10-hardware-2026-12-01.md).
 
