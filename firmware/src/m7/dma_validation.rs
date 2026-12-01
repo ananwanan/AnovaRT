@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! DMA1 completion through the existing scheduler event path.
 
+use super::runtime::sync::{self, Error as WaitError};
 use super::{Timeout, signals};
 use anova_board::{dma, irq, usart::Usart1};
 use anova_cortex_m::{interrupt, nvic::Priority};
@@ -26,6 +27,12 @@ extern "C" fn enable_dma_irq(_: u32) {
     // This worker has lower priority than the controller, so it enables the
     // interrupt only after the controller actually blocks in wait_any.
     IRQ.enable();
+}
+
+extern "C" fn cancel_dma_wait(_: u32) {
+    // SAFETY: Boot published the controller's ID before starting any worker.
+    let owner = unsafe { (&raw const super::CONTROLLER_ID).read().unwrap() };
+    sync::cancel(owner).unwrap();
 }
 
 #[unsafe(no_mangle)]
@@ -73,7 +80,10 @@ fn validate(event: super::EventFlags) -> Result<(), dma::Error> {
         interrupts: true,
         half_interrupt: true,
     };
-    for seed in [0x5555_5555_u32, 0xaaaa_aaaa, 0x1234_5678] {
+    for (round, seed) in [0x5555_5555_u32, 0xaaaa_aaaa, 0x1234_5678, u32::MAX, 0]
+        .into_iter()
+        .enumerate()
+    {
         let pattern = |i: usize| seed ^ i as u32;
         // SAFETY: The buffers have static lifetime. The channel is quiescent
         // and only this validation accesses the buffers.
@@ -84,6 +94,9 @@ fn validate(event: super::EventFlags) -> Result<(), dma::Error> {
             }
         }
         event.clear(EVENT_MASK).unwrap();
+        if event.wait_any(TERMINAL << 2, true, Timeout::NoWait) != Err(WaitError::WouldBlock) {
+            return Err(dma::Error::Transfer);
+        }
         let started = interrupt::critical_section(|| {
             EVENTS.store(0, Relaxed);
             IRQ.clear_pending();
@@ -94,8 +107,13 @@ fn validate(event: super::EventFlags) -> Result<(), dma::Error> {
             Ok(())
         });
         started?;
-        let deliver = super::spawn(0, 4, enable_dma_irq, 0);
-        let wait = event.wait_any(TERMINAL << 2, true, Timeout::Ticks(100));
+        let worker = match round {
+            0 => Some(super::spawn(0, 4, cancel_dma_wait, 0)),
+            1 => None,
+            _ => Some(super::spawn(0, 4, enable_dma_irq, 0)),
+        };
+        let timeout = Timeout::Ticks(if round == 1 { 2 } else { 100 });
+        let wait = event.wait_any(TERMINAL << 2, true, timeout);
         let events = interrupt::critical_section(|| {
             IRQ.disable();
             let events = EVENTS.load(Relaxed) | channel.events();
@@ -107,8 +125,21 @@ fn validate(event: super::EventFlags) -> Result<(), dma::Error> {
             }
             events
         });
-        super::reclaim(deliver);
+        if let Some(worker) = worker {
+            super::reclaim(worker);
+        }
         event.clear(EVENT_MASK).unwrap();
+        if round < 2 {
+            let expected = if round == 0 {
+                WaitError::Cancelled
+            } else {
+                WaitError::Timeout
+            };
+            if wait != Err(expected) || EVENTS.load(Relaxed) != 0 {
+                return Err(dma::Error::Transfer);
+            }
+            continue;
+        }
         if wait.is_err() {
             return Err(dma::Error::Timeout);
         }
