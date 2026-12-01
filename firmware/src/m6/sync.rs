@@ -157,9 +157,11 @@ fn wait(
             return Err(Error::InvalidContext);
         }
         let now = crate::m2::ticks();
+        #[cfg(not(feature = "m10-shared-bus"))]
+        let WaitLimit::Relative(timeout) = limit;
+        #[cfg(feature = "m10-shared-bus")]
         let timeout = match limit {
             WaitLimit::Relative(timeout) => timeout,
-            #[cfg(feature = "m10-shared-bus")]
             WaitLimit::Absolute(deadline) => match deadline.remaining(now) {
                 0 => return Err(Error::Timeout),
                 remaining => Timeout::Ticks(remaining),
