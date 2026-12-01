@@ -24,6 +24,10 @@ risks. No board firmware is programmed without operator approval.
 The V6 boot probe and DMA-only scheduler workload are implemented. The former
 uses exclusive board claims and static DMA buffers. The latter exercises DMA
 completion wakeup and slot reuse before the existing M7–M9 sequence.
-General device registry integration, bus ownership with priority inheritance,
-SPI/I2C scheduler-driven DMA and the full stress/reliability matrix remain open.
-I2C hardware acceptance is held at the released-line voltage check.
+Scheduled SPI2 and I2C1 are registered capabilities with one priority
+inheritance lock and bounded DMA scratch per controller. The shared SPI
+workload covers priority donation, resource release, IRQ wakeup, timeout
+across tick wrap, cancellation and reuse. The I2C image builds under each
+clock/heap profile. I2C physical acceptance remains held at the released-line
+check. The full M10 stress and reliability matrix is still open.
+See [shared bus validation](../validation/M10-shared-bus-2026-12-02.md).

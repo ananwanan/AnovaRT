@@ -288,7 +288,8 @@
       "evidence": [
         "docs/buses/PLAN.md",
         "docs/validation/M10-local-2026-12-01.md",
-        "docs/validation/M10-hardware-2026-12-01.md"
+        "docs/validation/M10-hardware-2026-12-01.md",
+        "docs/validation/M10-shared-bus-2026-12-02.md"
       ]
     },
     {

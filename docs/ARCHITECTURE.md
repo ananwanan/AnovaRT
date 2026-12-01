@@ -119,6 +119,11 @@ validated M7 scheduler and timer service provide the existing task and
 time services. See the [device overview](device/OVERVIEW.md) and
 [resource contract](device/RESOURCE.md).
 
-## M10 bus probe
+## M10 buses and DMA
 
-The STM32F1 HAL provides polling and DMA data paths. The V6 BSP binds the onboard devices and claims resources atomically for the boot-time probe. See [bus ownership and DMA lifetime](buses/OVERVIEW.md).
+The STM32F1 HAL provides polling and DMA data paths. The V6 BSP supplies
+the onboard device routes and resource keys. Scheduled clients acquire
+the controller's priority-inheritance mutex before the registry loans
+the driver. DMA interrupts publish scheduler event bits. Cleanup stops
+the peripheral requests and DMA before releasing the loan and lock.
+See [bus ownership and DMA lifetime](buses/OVERVIEW.md).

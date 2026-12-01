@@ -28,6 +28,18 @@ Use `-DmaIrqOnly` for the memory-copy IRQ, timeout and cancel workload without
 enabling SPI or I2C pins. It expects `[M10] DMA IRQ PASS` and zero remaining
 claims. The capture ends on the DMA marker and does not wait for M8.
 
+With the SPI2 wireless header disconnected and the STM32 booting from Flash,
+use the following command after authorizing the Flash overwrite.
+
+```powershell
+./scripts/validation/m10-hardware.ps1 -SharedBus -Profile hsi-no-heap -Port COM5 -SwdSpeed 950 -AuthorizeFlash
+```
+
+The SPI workload issues JEDEC ID and read-only NOR data commands and ends
+the capture at `[M10] SHARED BUS PASS`. It leaves the I2C1 peripheral and
+its pins unused. Run the optional scheduled I2C1 profile only after
+confirming external pull-ups and released-high PB6/PB7.
+
 | Check | Result |
 | --- | --- |
 | SPI2 polling and DMA JEDEC ID on fitted U6 | NOT_RUN |

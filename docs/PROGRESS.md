@@ -36,8 +36,14 @@ M10 has four locally verified firmware builds. The first board image read
 the SPI NOR JEDEC ID using polling and DMA and passed DMA word copies.
 I2C reported SCL held low. The corrected DMA IRQ workload passed all four
 clock and heap profiles, including post-run SWD checks.
+The registry-backed SPI2 workload also passed across all four profiles,
+including priority inheritance, deadline wrap, cancellation and reuse.
+The shared I2C1 path builds in all four profiles and awaits the board
+pull-up check.
 See the [M10 local checks](validation/M10-local-2026-12-01.md) and
 [partial hardware evidence](validation/M10-hardware-2026-12-01.md).
+See [shared bus validation](validation/M10-shared-bus-2026-12-02.md)
+for the scheduler and registry integration checks.
 
 M3.1鈥揗3.6 passed [local validation](validation/M3-local-2026-11-28.md). The first confirmed-HSE image passed SWD Verify and reached M2 startup output. The maintainer subsequently reported normal running after the startup fix. The maintainer also provided HSI DWT measurements and successful M3 boot checks. The maintainer confirmed all remaining hardware checks passed. See the [M3 hardware acceptance record](validation/M3-startup-retest-2026-11-28.md#hardware-acceptance). See the [M3 hardware procedure](validation/M3-hardware-template.md).
 
