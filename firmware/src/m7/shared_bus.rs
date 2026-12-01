@@ -146,6 +146,7 @@ fn spi_error(error: SpiError) -> Error {
         SpiError::Timeout => Error::Timeout,
         SpiError::InvalidFrequency | SpiError::LengthMismatch => Error::InvalidArgument,
         SpiError::Busy => Error::Busy,
+        SpiError::RecoveryFailed => Error::Faulted,
         _ => Error::Io,
     }
 }

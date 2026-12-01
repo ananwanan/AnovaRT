@@ -17,6 +17,7 @@ pub enum Error {
     Overrun,
     ModeFault,
     Busy,
+    RecoveryFailed,
 }
 
 #[derive(Clone, Copy)]
@@ -261,11 +262,29 @@ mod hardware {
             self.write(4, 0);
             let tx_stopped = tx.stop();
             let rx_stopped = rx.stop();
-            if result.is_err() {
-                self.recover();
-            }
             tx_stopped.and(rx_stopped).map_err(DmaError::Channel)?;
+            if result.is_err() {
+                self.drain_after_dma_error().map_err(DmaError::Spi)?;
+            }
             result
+        }
+
+        fn drain_after_dma_error(&mut self) -> Result<(), Error> {
+            // With requests off, at most the shift register and TX buffer
+            // still hold frames. Keep CS asserted while draining these.
+            // RM0008 25.3.8 requires TXE before checking BSY to disable SPI.
+            for _ in 0..20_000 {
+                let status = self.read(8);
+                if status & 1 != 0 {
+                    let _ = self.read(12);
+                }
+                if status & 0x82 == 2 || status & (1 << 5) != 0 {
+                    self.recover();
+                    return Ok(());
+                }
+            }
+            self.write(0, self.cr1);
+            Err(Error::RecoveryFailed)
         }
 
         fn poll_dma(
