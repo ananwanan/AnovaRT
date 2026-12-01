@@ -29,6 +29,18 @@ pub fn run(mut led: board::Led) -> ! {
     };
 
     let (init, mut serial, _) = initialize(fault, true);
+    #[cfg(feature = "m10-i2c-pull-probe")]
+    if let Some(uart) = serial.as_mut() {
+        // SAFETY: This one-shot M1 startup probe owns both pins and keeps
+        // them in input mode. No I2C peripheral is enabled.
+        let [floating, pull_up, restored] =
+            unsafe { board::i2c_pull_probe(|| anova_cortex_m::delay_iterations(10_000)) };
+        let _ = writeln!(
+            uart,
+            "[M10][I2C-PULL] high_count_of_16 PB6/PB7 floating={floating:?} pull_up={pull_up:?} restored={restored:?}\r"
+        );
+        let _ = uart.flush();
+    }
     let clocks = init.clocks;
     if panic_test {
         panic!("M1 panic diagnostic test");

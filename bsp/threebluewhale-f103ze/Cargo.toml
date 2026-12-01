@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [features]
+m10-i2c-pull-probe = []
 device-model = ["dep:anova-device"]
 confirmed-hse-8mhz = []
 confirmed-usart1 = []
