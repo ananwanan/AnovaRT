@@ -199,3 +199,31 @@ impl<const N: usize> ResourceManager<N> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dma_pair_conflict_rolls_back_and_releases_for_next_owner() {
+        let spi = Owner(1);
+        let i2c = Owner(2);
+        let rx = Resource::Dma(0x104);
+        let tx = Resource::Dma(0x105);
+        let pair = [Request::exclusive(rx), Request::exclusive(tx)];
+        let mut manager = ResourceManager::<2>::new();
+
+        manager.claim(i2c, pair[1]).unwrap();
+        assert_eq!(manager.claim_all(spi, &pair), Err(Error::ResourceConflict));
+        assert_eq!(manager.references(rx), 0);
+        assert_eq!(manager.references(tx), 1);
+
+        manager.release(i2c, tx).unwrap();
+        manager.claim_all(spi, &pair).unwrap();
+        assert_eq!(manager.claim(i2c, pair[0]), Err(Error::ResourceConflict));
+        manager.release_all(spi);
+        manager.claim_all(i2c, &pair).unwrap();
+        assert_eq!(manager.by_owner(i2c).count(), 2);
+        assert_eq!(manager.by_owner(spi).count(), 0);
+    }
+}
