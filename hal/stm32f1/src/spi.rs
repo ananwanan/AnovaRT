@@ -16,6 +16,7 @@ pub enum Error {
     Timeout,
     Overrun,
     ModeFault,
+    Busy,
 }
 
 #[derive(Clone, Copy)]
@@ -52,6 +53,7 @@ impl Config {
 mod hardware {
     use super::*;
     use crate::dma;
+    use crate::gpio::Gpio;
 
     #[derive(Clone, Copy)]
     pub enum Instance {
@@ -62,8 +64,10 @@ mod hardware {
 
     pub struct Spi {
         base: usize,
+        pclk: u32,
         cr1: u16,
         wide: bool,
+        selected: bool,
     }
 
     const SPE: u16 = 1 << 6;
@@ -72,6 +76,54 @@ mod hardware {
     pub enum DmaError {
         Spi(Error),
         Channel(dma::Error),
+    }
+
+    impl From<Error> for DmaError {
+        fn from(error: Error) -> Self {
+            Self::Spi(error)
+        }
+    }
+
+    /// An active-low chip select and its per-device bus configuration.
+    pub struct Device {
+        select: Gpio,
+        config: Config,
+        wide: bool,
+    }
+
+    impl Device {
+        /// # Safety
+        /// The output must be inactive and connected to the intended active-low
+        /// device. The caller guarantees that all devices on this bus are idle.
+        pub unsafe fn new(select: Gpio, config: Config, wide: bool) -> Self {
+            Self {
+                select,
+                config,
+                wide,
+            }
+        }
+
+        /// Holds CS and the bus loan across all phases of a transaction.
+        pub fn transaction<T, E: From<Error>>(
+            &mut self,
+            bus: &mut Spi,
+            operation: impl FnOnce(&mut Spi) -> Result<T, E>,
+        ) -> Result<T, E> {
+            if bus.selected {
+                return Err(Error::Busy.into());
+            }
+            bus.configure(self.config, self.wide)?;
+            bus.selected = true;
+            self.select.set_high(false);
+            let result = operation(bus);
+            self.select.set_high(true);
+            bus.selected = false;
+            result
+        }
+
+        pub fn release(self) -> Gpio {
+            self.select
+        }
     }
 
     impl Spi {
@@ -90,11 +142,28 @@ mod hardware {
                 Instance::Spi2 => 0x4000_3800,
                 Instance::Spi3 => 0x4000_3c00,
             };
-            let mut spi = Self { base, cr1, wide };
+            let mut spi = Self {
+                base,
+                pclk,
+                cr1,
+                wide,
+                selected: false,
+            };
             spi.write(0, cr1);
             spi.write(4, 0);
             spi.write(0, cr1 | SPE);
             Ok((spi, hz))
+        }
+
+        fn configure(&mut self, config: Config, wide: bool) -> Result<(), Error> {
+            let (cr1, _) = config.registers(self.pclk, wide)?;
+            if self.cr1 != cr1 {
+                self.write(0, self.cr1);
+                self.cr1 = cr1;
+                self.wide = wide;
+                self.write(0, cr1 | SPE);
+            }
+            Ok(())
         }
 
         pub fn shutdown(self) {
@@ -290,7 +359,7 @@ mod hardware {
 }
 
 #[cfg(target_os = "none")]
-pub use hardware::{DmaError, Instance, Spi};
+pub use hardware::{Device, DmaError, Instance, Spi};
 
 #[cfg(test)]
 mod tests {

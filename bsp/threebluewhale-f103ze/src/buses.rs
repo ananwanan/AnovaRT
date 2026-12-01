@@ -161,7 +161,7 @@ unsafe fn flash(
             Err(error) => return (Err(error), Err(spi::DmaError::Spi(error))),
         };
     // SAFETY: All pins are claimed and the V6 schematic specifies their direction.
-    let [mut cs, sck, miso, mosi] = unsafe {
+    let [cs, sck, miso, mosi] = unsafe {
         [
             Gpio::configure(pin(12), Mode::PushPull(Speed::Mhz2, true)),
             Gpio::configure(pin(13), Mode::AlternatePushPull(Speed::Mhz2, false)),
@@ -169,40 +169,46 @@ unsafe fn flash(
             Gpio::configure(pin(15), Mode::AlternatePushPull(Speed::Mhz2, false)),
         ]
     };
-    let mut response = [0; 4];
-    cs.set_high(false);
-    let result = bus.transfer8(&[0x9f, 0xff, 0xff, 0xff], &mut response, &mut 100_000);
-    cs.set_high(true);
+    // SAFETY: PB12 is an inactive active-low select for U6.
+    let mut flash = unsafe { spi::Device::new(cs, cfg, false) };
+    let result = flash.transaction(&mut bus, |bus| {
+        let mut budget = 100_000;
+        let mut id = [0; 3];
+        bus.transfer8(&[0x9f], &mut [], &mut budget)?;
+        bus.transfer8(&[], &mut id, &mut budget)?;
+        Ok(id)
+    });
     let dma_result = if let Err(error) = result {
         Err(spi::DmaError::Spi(error))
     } else {
         // SAFETY: CS and the dedicated channel claims are held by this probe.
-        unsafe { flash_dma(&mut bus, &mut cs, rx, tx) }
+        let result = flash.transaction(&mut bus, |bus| unsafe { flash_dma(bus, rx, tx) });
+        if result == Err(spi::DmaError::Channel(dma::Error::Active)) {
+            loop {
+                core::hint::spin_loop();
+            }
+        }
+        result
     };
     bus.shutdown();
     // SAFETY: SPI is off and this probe still owns the GPIOs. Keep CS
     // pulled high when switching it to input.
     unsafe {
-        cs.release(Mode::PullUp);
+        flash.release().release(Mode::PullUp);
         sck.release(Mode::Floating);
         miso.release(Mode::Floating);
         mosi.release(Mode::Floating);
     }
-    (
-        result.map(|()| [response[1], response[2], response[3]]),
-        dma_result,
-    )
+    (result, dma_result)
 }
 
 unsafe fn flash_dma(
     bus: &mut spi::Spi,
-    cs: &mut Gpio,
     rx: dma::Channel,
     tx: dma::Channel,
 ) -> Result<[u8; 3], spi::DmaError> {
     let source = (&raw mut SOURCE).cast::<u8>();
     let destination = (&raw mut DESTINATION).cast::<u8>();
-    cs.set_high(false);
     // SAFETY: Both channels and static buffers are reserved by this probe.
     let result = unsafe {
         source.cast::<[u8; 4]>().write([0x9f, 0xff, 0xff, 0xff]);
@@ -215,12 +221,6 @@ unsafe fn flash_dma(
             &mut 100_000,
         )
     };
-    cs.set_high(true);
-    if result == Err(spi::DmaError::Channel(dma::Error::Active)) {
-        loop {
-            core::hint::spin_loop();
-        }
-    }
     result?;
     // SAFETY: Both channels have stopped and the arrays remain valid.
     let bytes = unsafe { destination.cast::<[u8; 4]>().read_volatile() };
