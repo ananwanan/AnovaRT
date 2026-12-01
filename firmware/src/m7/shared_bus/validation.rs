@@ -33,13 +33,14 @@ const OWNER_OK: u32 = 1;
 const WAITER_OK: u32 = 2;
 
 pub(in crate::m7) fn run(uart: &mut Option<Usart1>, clocks: Clocks) {
-    let result = validate(clocks);
+    let mut phase = "register";
+    let result = validate(clocks, &mut phase);
     let measure = spawn(0, 1, probe_controller, 0);
     reclaim(measure);
     if let Some(uart) = uart {
         let _ = writeln!(
             uart,
-            "[M10] SHARED BUS {} {result:?} controller-PSP={} worker-PSP={}\r",
+            "[M10] SHARED BUS {} {result:?} phase={phase} controller-PSP={} worker-PSP={}\r",
             if result.is_ok() { "PASS" } else { "FAIL" },
             CONTROLLER_PEAK.load(Relaxed),
             WORKER_PEAK.load(Relaxed)
@@ -47,7 +48,7 @@ pub(in crate::m7) fn run(uart: &mut Option<Usart1>, clocks: Clocks) {
     }
 }
 
-fn validate(clocks: Clocks) -> Result<()> {
+fn validate(clocks: Clocks, phase: &mut &'static str) -> Result<()> {
     let baseline = MODEL
         .0
         .with(|table| (table.len(), table.resource_usage().0))?;
@@ -61,11 +62,17 @@ fn validate(clocks: Clocks) -> Result<()> {
                 .with(|table| table.resources(spi.0.id).map(Iterator::count))??
                 == SPI2_REQUESTS.len(),
         )?;
-        validate_spi(spi)?;
+        validate_spi(spi, phase)?;
         #[cfg(feature = "m10-shared-i2c")]
-        validate_i2c(clocks)?;
+        {
+            *phase = "i2c";
+            validate_i2c(clocks)?;
+        }
         Ok(())
     })();
+    if checks.is_ok() {
+        *phase = "close";
+    }
     let closed = spi.close();
     checks.and(closed)?;
     ensure(
@@ -79,8 +86,10 @@ fn validate(clocks: Clocks) -> Result<()> {
     ensure(runtime::consistent() && runtime::sync::check_exit().is_ok())
 }
 
-fn validate_spi(spi: SharedSpi) -> Result<()> {
+fn validate_spi(spi: SharedSpi, phase: &mut &'static str) -> Result<()> {
+    *phase = "jedec";
     read_jedec(spi)?;
+    *phase = "long-read";
     let mut rx = [0; MAX_TRANSFER];
     spi.transfer(&READ_COMMAND, &mut rx, TIMEOUT)?;
     // SAFETY: Publish once while the controller is the sole reader/writer.
@@ -95,10 +104,14 @@ fn validate_spi(spi: SharedSpi) -> Result<()> {
     interrupt::critical_section(crate::m2::seed_wrap);
     let start = crate::m2::ticks();
     rx.fill(0xa5);
+    *phase = "timeout";
     ensure(spi.transfer(&READ_COMMAND, &mut rx, 5) == Err(Error::Timeout))?;
+    *phase = "wrap";
     ensure(crate::m2::ticks() < start && rx == [0xa5; MAX_TRANSFER])?;
+    *phase = "after-timeout";
     read_jedec(spi)?;
 
+    *phase = "contention";
     RESULTS.store(0, Relaxed);
     let owner = spawn(0, 5, long_reader, 0);
     let owner_blocked = wait_for_dma(owner);
@@ -111,6 +124,7 @@ fn validate_spi(spi: SharedSpi) -> Result<()> {
     reclaim(waiter);
     ensure(owner_blocked && donated && RESULTS.load(Relaxed) == OWNER_OK | WAITER_OK)?;
 
+    *phase = "cancel";
     RESULTS.store(0, Relaxed);
     let cancelled = spawn(0, 5, long_reader, 1);
     let blocked = wait_for_dma(cancelled);
@@ -118,6 +132,7 @@ fn validate_spi(spi: SharedSpi) -> Result<()> {
     reclaim(cancelled);
     ensure(cancelled_in_wait && RESULTS.load(Relaxed) == OWNER_OK)?;
 
+    *phase = "after-cancel";
     read_jedec(spi)?;
     // SAFETY: All workers have exited and their stacks are reclaimed.
     unsafe { (&raw mut SPI).write(None) };
