@@ -325,8 +325,6 @@ extern "C" fn controller(_: u32) {
         clocks,
         pool,
     } = unsafe { (&raw mut SETUP).replace(None).unwrap() };
-    #[cfg(feature = "m10-dma-irq")]
-    dma_validation::run(&mut uart, signals().event);
     let hclk = clocks.hclk_hz;
     let [
         _,
@@ -354,6 +352,8 @@ extern "C" fn controller(_: u32) {
         }
     );
     systick::start(hclk, anova_kernel::time::TICK_HZ).unwrap();
+    #[cfg(feature = "m10-dma-irq")]
+    dma_validation::run(&mut uart, signals().event);
     let Signals {
         queue,
         stress,
