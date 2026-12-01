@@ -18,6 +18,10 @@ m2_external_dispatch:
     cmp r0, #{high}
     beq.w {high_handler}
 .endif
+ .if {m10_dma_irq}
+    cmp r0, #14
+    beq.w m10_dma_irq
+.endif
  .if {m9}
     cmp r0, #6
     beq.w m9_exti_irq

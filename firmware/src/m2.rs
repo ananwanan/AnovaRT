@@ -90,7 +90,7 @@ pub fn run(led: board::Led) -> ! {
     } else {
         Fault::None
     };
-    let (init, mut serial, _rcc) = m1::initialize(fault, !SILENT_TEST);
+    let (init, mut serial, mut _rcc) = m1::initialize(fault, !SILENT_TEST);
     nvic::configure_preemption();
     fault::configure();
     SystemException::SvCall.set_priority(priority(8));
@@ -112,13 +112,12 @@ pub fn run(led: board::Led) -> ! {
     unsafe { interrupt::unmask() };
     #[cfg(feature = "m10-probe")]
     {
-        let mut rcc = _rcc;
         let mut resources = anova_device::ResourceManager::<13>::new();
         // SAFETY: The explicit board probe profile requires the wiring and
         // pull-up checks. No scheduled task or external IRQ owns these pins yet.
         let probe = unsafe {
             board::buses::probe(
-                &mut rcc,
+                &mut _rcc,
                 init.clocks,
                 &mut resources,
                 anova_device::Owner::SYSTEM,
@@ -145,6 +144,8 @@ pub fn run(led: board::Led) -> ! {
             );
         }
     }
+    #[cfg(feature = "m10-dma-irq")]
+    _rcc.enable(board::rcc::Peripheral::Dma1);
     #[cfg(feature = "m3-test-tlsf")]
     crate::m3::test_handler_rejection(&mut serial);
     if NVIC_TEST {
@@ -328,6 +329,7 @@ global_asm!(
     include_str!("m2_entries.s"),
     m4 = const cfg!(feature = "m4") as u8,
     m9 = const cfg!(feature = "m9") as u8,
+    m10_dma_irq = const cfg!(feature = "m10-dma-irq") as u8,
     test_irq = const (NVIC_TEST || CRITICAL_TEST) as u8,
     low = const LOW.number(),
     high = const HIGH.number(),

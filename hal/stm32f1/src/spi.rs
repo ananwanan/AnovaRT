@@ -248,10 +248,10 @@ mod hardware {
         }
 
         fn recover(&mut self) {
+            self.write(0, self.cr1);
             // Reading DR then SR clears OVR. Reading SR then writing CR1 clears MODF.
             let _ = self.read(12);
             let _ = self.read(8);
-            self.write(0, self.cr1);
             self.write(0, self.cr1 | SPE);
         }
 

@@ -215,6 +215,18 @@ mod hardware {
     pub struct DmaChannel(Channel);
 
     impl DmaChannel {
+        /// Reads and acknowledges this channel's individual event flags.
+        ///
+        /// # Safety
+        /// The IRQ handler is authorized by the current channel owner. All
+        /// thread-side operations that write the channel must exclude this IRQ.
+        pub unsafe fn take_irq(channel: Channel) -> u32 {
+            let mut registers = Self(channel);
+            let events = registers.events();
+            registers.acknowledge(events);
+            events
+        }
+
         pub fn channel(&self) -> Channel {
             self.0
         }

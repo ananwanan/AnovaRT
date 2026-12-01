@@ -10,6 +10,8 @@ pub(crate) mod runtime;
 mod buzzer_validation;
 #[cfg(feature = "m8")]
 mod device_validation;
+#[cfg(feature = "m10-dma-irq")]
+mod dma_validation;
 #[cfg(feature = "m9")]
 mod exti_validation;
 #[cfg(feature = "m9-output-bench")]
@@ -42,7 +44,7 @@ static mut CONTROLLER_ID: Option<TaskId> = None;
 static WORKER_PEAK: AtomicU32 = AtomicU32::new(0);
 static EPOCH: [AtomicU32; 2] = [const { AtomicU32::new(0) }; 2];
 static BITS: [AtomicU32; 2] = [const { AtomicU32::new(0) }; 2];
-const CONTROLLER_WORDS: usize = if cfg!(feature = "m10-probe") {
+const CONTROLLER_WORDS: usize = if cfg!(feature = "m10-dma-irq") {
     1024
 } else {
     768
@@ -323,6 +325,8 @@ extern "C" fn controller(_: u32) {
         clocks,
         pool,
     } = unsafe { (&raw mut SETUP).replace(None).unwrap() };
+    #[cfg(feature = "m10-dma-irq")]
+    dma_validation::run(&mut uart, signals().event);
     let hclk = clocks.hclk_hz;
     let [
         _,

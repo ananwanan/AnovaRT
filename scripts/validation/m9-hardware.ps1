@@ -3,11 +3,13 @@
 param(
     [ValidateSet('hsi-no-heap', 'hsi-tlsf', 'hse-no-heap', 'hse-tlsf')]
     [string] $Profile = 'hsi-no-heap',
-    [ValidateSet('safe', 'button', 'adc', 'buzzer', 'output', 'acceptance', 'm10')]
+    [ValidateSet('safe', 'button', 'adc', 'buzzer', 'output', 'acceptance', 'm10', 'm10-dma')]
     [string] $Workload = 'safe',
     [string] $Port,
     [ValidateRange(1, 3600)]
     [int] $TimeoutSeconds,
+    [ValidateRange(10, 4000)]
+    [int] $SwdSpeed = 100,
     [string] $OutputDirectory = 'target/m9-closure',
     [Parameter(ParameterSetName = 'Build')]
     [switch] $BuildOnly,
@@ -27,15 +29,20 @@ $feature = @{
     safe = 'm9'; button = 'm9-button-probe'; adc = 'm9-adc-probe'
     buzzer = 'm9-buzzer-diagnostic'; output = 'm9-output-bench'; acceptance = 'm9-acceptance'
     m10 = 'm10-probe'
+    'm10-dma' = 'm10-dma-irq'
 }[$Workload]
 $features = @($feature, 'confirmed-usart1')
 if ($Profile.StartsWith('hse')) { $features += 'confirmed-hse-8mhz' }
 if ($Profile.EndsWith('-tlsf')) { $features += 'heap-tlsf' }
-$target = if ($Workload -eq 'm10') { "target/m10/$Profile" } else { "target/m9-closure-build/$Workload/$Profile" }
+$target = switch ($Workload) {
+    'm10' { "target/m10/$Profile" }
+    'm10-dma' { "target/m10/dma-irq/$Profile" }
+    default { "target/m9-closure-build/$Workload/$Profile" }
+}
 $elf = "$target/thumbv7m-none-eabi/release/anova-firmware"
 $buildArgs = @('build', '--locked', '--release', '--target', 'thumbv7m-none-eabi',
     '-p', 'anova-firmware', '--features', ($features -join ','), '--target-dir', $target)
-$probeArgs = @('--protocol', 'swd', '--speed', '100', '--non-interactive')
+$probeArgs = @('--protocol', 'swd', '--speed', [string] $SwdSpeed, '--non-interactive')
 $chipArgs = @('--chip', 'STM32F103ZETx') + $probeArgs
 
 if ($DryRun) {
@@ -47,7 +54,7 @@ if ($DryRun) {
 if (!$BuildOnly -and !$AuthorizeFlash) {
     throw 'Programming overwrites Flash. Confirm board, BOOT0, jumper placement and backup before passing -AuthorizeFlash.'
 }
-if ($Workload -eq 'm10' -and !$BuildOnly -and !$Port) {
+if ($Workload.StartsWith('m10') -and !$BuildOnly -and !$Port) {
     throw 'Specify the confirmed USART1 COM port for the M10 board probe.'
 }
 
@@ -127,6 +134,9 @@ try {
         $chunk = $uart.ReadExisting()
         if ($chunk.Length -gt 0) {
             [IO.File]::AppendAllText($raw, $chunk)
+            if ($Workload -eq 'm10-dma' -and (Select-String -LiteralPath $raw -Pattern '^\[M10\] DMA IRQ (?:PASS|FAIL).*remaining_claims=\d+\s*$' -Quiet)) {
+                break
+            }
             if ($Workload -in @('safe', 'acceptance', 'm10') -and !$echoSent) {
                 $tail += $chunk
                 if ($tail.Contains('Send one uppercase U within 120 seconds for echo')) {
@@ -146,7 +156,7 @@ try {
     if (!(Select-String -LiteralPath $raw -Pattern "^\[M7\] CLOCK $expectedClock Hz HEAP=$expectedHeap\b" -Quiet)) {
         throw 'Requested clock and heap were not confirmed in UART capture.'
     }
-    $failures = @(Select-String -LiteralPath $raw -Pattern '^\[(?:M[12789]|PANIC|FAULT)\].*\b(?:FAIL|PANIC|HardFault|BusFault|UsageFault)\b|^\[(?:PANIC|FAULT)\]')
+    $failures = @(Select-String -LiteralPath $raw -Pattern '^\[(?:M[12789]|M10|PANIC|FAULT)\].*\b(?:FAIL|PANIC|HardFault|BusFault|UsageFault)\b|^\[(?:PANIC|FAULT)\]')
     foreach ($failure in $failures) { Write-Run "UART FAILURE $($failure.Line)" }
     if ($failures.Count -gt 0) { throw 'UART reported a failure.' }
     $markers = @{
@@ -157,6 +167,7 @@ try {
         buzzer = '^\[M9\]\[BUZZER\].*READY'
         output = '^\[M9\]\[OUTPUT\] COMPLETE\b'
         m10 = '^\[M10\] PROBE PASS\s*$'
+        'm10-dma' = '^\[M10\] DMA IRQ PASS .*remaining_claims=0\s*$'
     }
     if (!(Select-String -LiteralPath $raw -Pattern $markers[$Workload] -Quiet)) {
         throw 'UART timed out before the workload marker.'
@@ -176,8 +187,12 @@ try {
             }
         }
     }
-    if ($Workload -eq 'm10' -and !(Select-String -LiteralPath $raw -Pattern '^\[M8\] PASS\s*$' -Quiet)) {
-        throw 'UART timed out before the M8 regression marker.'
+    if ($Workload -eq 'm10') {
+        foreach ($marker in @('^\[M8\] PASS\s*$', '^\[M10\] DMA IRQ PASS .*remaining_claims=0\s*$')) {
+            if (!(Select-String -LiteralPath $raw -Pattern $marker -Quiet)) {
+                throw "UART timed out before marker $marker"
+            }
+        }
     }
     Write-Run 'RESULT CAPTURE COMPLETE. Evaluate physical checks and acceptance separately.'
 } catch {
