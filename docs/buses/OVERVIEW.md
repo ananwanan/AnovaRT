@@ -4,8 +4,9 @@ The HAL programs the SPI, I2C, RCC and DMA blocks. The Elite ME V6 BSP binds
 the onboard devices and claims all probe pins, controllers and DMA channels
 in one ResourceManager transaction. The opt-in firmware probe runs in
 Thread mode before the scheduler starts and then enters the existing M9
-firmware path. The scheduler and registry currently have no bus capability,
-DMA completion wakeup or priority-inheritance integration.
+firmware path. The DMA-only workload uses a dedicated channel and the existing
+scheduler event flags to exercise interrupt wakeup, timeout, cancellation and
+reuse. The device registry and scheduler expose no shared bus capability yet.
 
 ## MCU and board routing
 
@@ -42,12 +43,13 @@ and [AN2824](https://www.st.com/resource/en/application_note/cd00209826-stm32f10
 
 ## APIs and error handling
 
-- SPI exposes mode, bit order, divider and frame width selection at initialization.
-  An exclusive mutable bus borrow protects each transfer. The caller holds CS
-  across all phases, including the final TXE/BSY check. Empty TX sends all-ones
-  dummy data and empty RX discards frames. Nonempty TX/RX must have equal
-  lengths. Timeout, OVR and MODF clean up the controller. The BSP probe provides
-  CS handling for the onboard flash. A general shared-bus device layer is pending.
+- SPI exposes mode, bit order, divider and frame width selection. A
+  `Device::transaction` borrows the bus and keeps its active-low CS asserted
+  across all phases, including the final TXE/BSY check. Nested transactions on
+  the same bus return Busy. Empty TX sends all-ones dummy data and empty RX
+  discards frames. Nonempty TX/RX must have equal lengths. Typed in-place
+  exchange is also available. Timeout, OVR and MODF clean up the controller.
+  A scheduler-managed shared bus capability is pending.
 - I2C exposes seven-bit combined write/read, address-only probes, and separate
   DMA data phases. The receive tail distinguishes lengths 1, 2 and 3+ and masks
   interrupts around short register sequences. The probe selects an 88 kHz
@@ -64,23 +66,26 @@ and [AN2824](https://www.st.com/resource/en/application_note/cd00209826-stm32f10
   ownership, access windows and overrun handling.
 - Polling uses one mutable iteration budget per exchange. It remains bounded
   before SysTick starts. Iterations are neither elapsed ticks nor fixed wall
-  time. RTOS deadlines, task cancellation and completion IRQ dispatch remain
-  pending.
+  time. The DMA-only workload uses scheduler tick deadlines and cancellation
+  around its IRQ-driven memory copy. SPI and I2C data phases still poll.
 
 The in-tree target example is the opt-in firmware call in
 firmware/src/m2.rs and its BSP implementation in
-bsp/threebluewhale-f103ze/src/buses.rs. A minimal SPI exchange with an already
-initialized bus and asserted CS is:
+bsp/threebluewhale-f103ze/src/buses.rs. The SPI exchange takes an initialized
+bus and device:
 
 ```rust
 fn read_jedec(
     bus: &mut anova_stm32f1::spi::Spi,
+    flash: &mut anova_stm32f1::spi::Device,
 ) -> Result<[u8; 3], anova_stm32f1::spi::Error> {
-    let mut budget = 100_000;
-    let mut id = [0; 3];
-    bus.transfer8(&[0x9f], &mut [], &mut budget)?;
-    bus.transfer8(&[], &mut id, &mut budget)?;
-    Ok(id)
+    flash.transaction(bus, |bus| {
+        let mut budget = 100_000;
+        let mut id = [0; 3];
+        bus.transfer8(&[0x9f], &mut [], &mut budget)?;
+        bus.transfer8(&[], &mut id, &mut budget)?;
+        Ok(id)
+    })
 }
 ```
 
@@ -93,10 +98,13 @@ The startup probe reserves 512 static bytes and accesses them only before
 arming a channel or after confirming it has stopped. On a failed stop, the
 probe halts and keeps the static buffers and claims. No channel borrows a PSP,
 MSP, heap allocation or fixed-pool object. DMB orders buffer accesses around
-DMA and DSB precedes the stop readback. A scheduler-facing ownership and
-cancellation protocol remains pending.
+DMA and DSB precedes the stop readback. The DMA-only workload independently
+reserves 1,024 static bytes. It disables and clears both channel and NVIC
+state before reuse, including after timeout and cancellation. Its timeout and
+cancellation cases intentionally withhold IRQ delivery. A general
+scheduler-facing buffer ownership protocol remains pending.
 
-The M10 feature reserves 4,096 bytes for the controller PSP, up from 3,072
+The M10 features reserve 4,096 bytes for the controller PSP, up from 3,072
 bytes in M9. The M9 controller had eight measured bytes of headroom, and
 the M10 probe does not add DMA buffers to a task stack. The source of the
 M9 peak and the new runtime watermark require measurement. See the

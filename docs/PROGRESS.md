@@ -32,6 +32,13 @@ States: planned, in_progress, blocked, implemented (awaiting acceptance), done. 
 | M21 | Loadable applications | planned |
 | M22 | Platform portability | planned |
 
+M10 has four locally verified firmware builds. The first board image read
+the SPI NOR JEDEC ID using polling and DMA and passed DMA word copies.
+I2C held SCL low, and a subsequent DMA IRQ image stopped before producing
+its result. The firmware ordering fix awaits SWD recovery and a rerun.
+See the [M10 local checks](validation/M10-local-2026-12-01.md) and
+[partial hardware evidence](validation/M10-hardware-2026-12-01.md).
+
 M3.1鈥揗3.6 passed [local validation](validation/M3-local-2026-11-28.md). The first confirmed-HSE image passed SWD Verify and reached M2 startup output. The maintainer subsequently reported normal running after the startup fix. The maintainer also provided HSI DWT measurements and successful M3 boot checks. The maintainer confirmed all remaining hardware checks passed. See the [M3 hardware acceptance record](validation/M3-startup-retest-2026-11-28.md#hardware-acceptance). See the [M3 hardware procedure](validation/M3-hardware-template.md).
 
 Platform scope: all 23 tracked milestones concern the active STM32F103ZET6 track; M22 is a portability design review, not a port. Raspberry Pi 4B and other boards are deferred outside the active milestone count; no implementation, builds, emulator or hardware tests are planned for them in the current phase. See [platform matrix](boards/README.md).

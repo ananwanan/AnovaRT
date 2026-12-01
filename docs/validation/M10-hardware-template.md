@@ -24,6 +24,10 @@ the hardware record after testing.
    configuration. Use 512 bytes minimum unused as the provisional controller
    PSP acceptance target. Record canary failures and retain the raw output.
 
+Use `-DmaIrqOnly` for the memory-copy IRQ, timeout and cancel workload without
+enabling SPI or I2C pins. It expects `[M10] DMA IRQ PASS` and zero remaining
+claims. The capture ends on the DMA marker and does not wait for M8.
+
 | Check | Result |
 | --- | --- |
 | SPI2 polling and DMA JEDEC ID on fitted U6 | NOT_RUN |

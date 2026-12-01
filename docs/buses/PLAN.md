@@ -20,3 +20,10 @@ resource claims and the scheduler synchronization primitives. DMA transactions
 that can suspend across task exit need independently owned backing storage.
 The V6 route, I2C timing errata and M9 controller stack budget remain acceptance
 risks. No board firmware is programmed without operator approval.
+
+The V6 boot probe and DMA-only scheduler workload are implemented. The former
+uses exclusive board claims and static DMA buffers. The latter exercises DMA
+completion wakeup and slot reuse before the existing M7–M9 sequence.
+General device registry integration, bus ownership with priority inheritance,
+SPI/I2C scheduler-driven DMA and the full stress/reliability matrix remain open.
+I2C hardware acceptance is held at the released-line voltage check.
