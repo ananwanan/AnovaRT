@@ -9,6 +9,8 @@ use anova_kernel::task::{
     TaskId,
     scheduler::sync::{Begin, Config, Object, Request},
 };
+#[cfg(feature = "m10-shared-bus")]
+use anova_kernel::time::Deadline;
 use core::{
     cell::UnsafeCell,
     marker::PhantomData,
@@ -46,8 +48,17 @@ impl<T: Send> Mutex<T> {
 
     /// Acquire ownership within the supplied tick budget.
     pub fn lock_timeout(&'static self, timeout: Timeout) -> Result<MutexGuard<T>, Error> {
+        self.acquire(timeout)
+    }
+
+    #[cfg(feature = "m10-shared-bus")]
+    pub fn lock_until(&'static self, deadline: Deadline) -> Result<MutexGuard<T>, Error> {
+        self.acquire(deadline)
+    }
+
+    fn acquire(&'static self, limit: impl Into<WaitLimit>) -> Result<MutexGuard<T>, Error> {
         let mut object = None;
-        wait(timeout, Request::Lock, Kind::MutexLock, |rt| {
+        wait(limit, Request::Lock, Kind::MutexLock, |rt| {
             // SAFETY: wait runs this selector under PRIMASK without reentry.
             let stored = unsafe { &mut *self.object.get() };
             if stored.is_none() {
@@ -107,25 +118,58 @@ impl<T: Send> Drop for MutexGuard<T> {
     }
 }
 
+#[derive(Clone, Copy)]
+enum WaitLimit {
+    Relative(Timeout),
+    #[cfg(feature = "m10-shared-bus")]
+    Absolute(Deadline),
+}
+
+impl From<Timeout> for WaitLimit {
+    fn from(timeout: Timeout) -> Self {
+        Self::Relative(timeout)
+    }
+}
+
+#[cfg(feature = "m10-shared-bus")]
+impl From<Deadline> for WaitLimit {
+    fn from(deadline: Deadline) -> Self {
+        Self::Absolute(deadline)
+    }
+}
+
 fn wait(
-    timeout: Timeout,
+    limit: impl Into<WaitLimit>,
     request: Request,
     kind: Kind,
     object: impl FnOnce(&mut super::Runtime) -> Result<Object, Error>,
 ) -> Result<u32, Error> {
     check_unmasked().map_err(|_| Error::InvalidContext)?;
+    let limit = limit.into();
     #[cfg(feature = "m7")]
-    super::m7::check_wait(matches!(timeout, Timeout::NoWait | Timeout::Ticks(0)))
-        .map_err(|_| Error::InvalidContext)?;
+    super::m7::check_wait(matches!(
+        limit,
+        WaitLimit::Relative(Timeout::NoWait | Timeout::Ticks(0))
+    ))
+    .map_err(|_| Error::InvalidContext)?;
     let started = update(|rt| {
         if rt.boot != Boot::Running || rt.tasks.current().is_none() {
             return Err(Error::InvalidContext);
         }
+        let now = crate::m2::ticks();
+        #[cfg(not(feature = "m10-shared-bus"))]
+        let WaitLimit::Relative(timeout) = limit;
+        #[cfg(feature = "m10-shared-bus")]
+        let timeout = match limit {
+            WaitLimit::Relative(timeout) => timeout,
+            WaitLimit::Absolute(deadline) => match deadline.remaining(now) {
+                0 => return Err(Error::Timeout),
+                remaining => Timeout::Ticks(remaining),
+            },
+        };
         let object = object(rt)?;
         let start = metrics::stamp();
-        let result = rt
-            .tasks
-            .begin_sync(object, request, timeout, crate::m2::ticks());
+        let result = rt.tasks.begin_sync(object, request, timeout, now);
         let category = match result {
             Ok(Begin::Complete(_)) => Some(kind),
             Ok(Begin::Pending(_)) if request == Request::Lock => Some(Kind::MutexBlock),
@@ -205,6 +249,11 @@ impl EventFlags {
         self.wait_flags(mask, clear, timeout, Match::Any)
     }
 
+    #[cfg(feature = "m10-shared-bus")]
+    pub fn wait_any_until(&self, mask: u32, deadline: Deadline) -> Result<u32, Error> {
+        self.wait_flags(mask, true, deadline, Match::Any)
+    }
+
     /// Wait for all bits in a nonzero mask.
     pub fn wait_all(&self, mask: u32, clear: bool, timeout: Timeout) -> Result<u32, Error> {
         self.wait_flags(mask, clear, timeout, Match::All)
@@ -214,11 +263,11 @@ impl EventFlags {
         &self,
         mask: u32,
         clear: bool,
-        timeout: Timeout,
+        limit: impl Into<WaitLimit>,
         mode: Match,
     ) -> Result<u32, Error> {
         wait(
-            timeout,
+            limit,
             Request::Flags { mask, mode, clear },
             Kind::EventWait,
             |_| Ok(self.0),

@@ -214,6 +214,13 @@ mod hardware {
         GpioB,
         GpioE,
         Usart1,
+        Spi1,
+        Spi2,
+        Spi3,
+        I2c1,
+        I2c2,
+        Dma1,
+        Dma2,
     }
 
     /// Exclusive owner of clock configuration during startup.
@@ -236,31 +243,61 @@ mod hardware {
         }
 
         pub fn enable(&mut self, peripheral: Peripheral) {
-            apb2_gate(peripheral, true);
+            let (address, bit) = peripheral.gate();
+            update(address, bit, true);
         }
 
         /// # Safety
         /// The peripheral must be quiescent and have no live driver handles.
         pub unsafe fn disable(&mut self, peripheral: Peripheral) {
-            apb2_gate(peripheral, false);
+            let (address, bit) = peripheral.gate();
+            update(address, bit, false);
+        }
+
+        /// # Safety
+        /// The caller owns all active users of the peripheral being reset.
+        pub unsafe fn reset_bus(&mut self, peripheral: Peripheral) {
+            let (gate, bit) = peripheral.gate();
+            let reset = match gate - RCC {
+                0x18 => RCC + 0x0c,
+                0x1c => RCC + 0x10,
+                _ => return,
+            };
+            anova_cortex_m::interrupt::critical_section(|| {
+                update(reset, bit, true);
+                update(reset, bit, false);
+            });
         }
     }
 
-    fn apb2_gate(peripheral: Peripheral, enabled: bool) {
-        let mask = 1
-            << match peripheral {
-                Peripheral::GpioA => 2,
-                Peripheral::GpioB => 3,
-                Peripheral::GpioE => 6,
-                Peripheral::Usart1 => 14,
-            };
-        let address = RCC + 0x18;
-        // SAFETY: Rcc owns the aligned APB2 gate register; readback completes the write.
-        unsafe {
-            let old = mmio::read(address);
-            mmio::write(address, (old & !mask) | if enabled { mask } else { 0 });
-            let _ = mmio::read(address);
+    impl Peripheral {
+        fn gate(self) -> (usize, u32) {
+            match self {
+                Self::GpioA => (RCC + 0x18, 2),
+                Self::GpioB => (RCC + 0x18, 3),
+                Self::GpioE => (RCC + 0x18, 6),
+                Self::Usart1 => (RCC + 0x18, 14),
+                Self::Spi1 => (RCC + 0x18, 12),
+                Self::Spi2 => (RCC + 0x1c, 14),
+                Self::Spi3 => (RCC + 0x1c, 15),
+                Self::I2c1 => (RCC + 0x1c, 21),
+                Self::I2c2 => (RCC + 0x1c, 22),
+                Self::Dma1 => (RCC + 0x14, 0),
+                Self::Dma2 => (RCC + 0x14, 1),
+            }
         }
+    }
+
+    fn update(address: usize, bit: u32, enabled: bool) {
+        let mask = 1 << bit;
+        anova_cortex_m::interrupt::critical_section(|| {
+            // SAFETY: The address is an aligned RCC register. Readback completes the write.
+            unsafe {
+                let old = mmio::read(address);
+                mmio::write(address, (old & !mask) | if enabled { mask } else { 0 });
+                let _ = mmio::read(address);
+            }
+        });
     }
 
     impl Register {

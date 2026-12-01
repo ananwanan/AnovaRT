@@ -416,6 +416,53 @@ impl<A> Service<A> {
         .map(|(sample, _)| sample)
     }
 
+    pub fn spi_transfer<D: Device, const N: usize, const R: usize>(
+        &self,
+        handle: DeviceHandle,
+        tx: &[u8],
+        rx: &mut [u8],
+        deadline: u32,
+    ) -> Result<()>
+    where
+        A: Access<D, N, R>,
+    {
+        self.operate(
+            handle.id,
+            Operation::Io(handle.sequence, DeviceCapabilities::SPI),
+            |driver| {
+                driver
+                    .spi()
+                    .ok_or(Error::Unsupported)?
+                    .transfer(tx, rx, deadline)
+            },
+        )
+        .map(|(value, _)| value)
+    }
+
+    pub fn i2c_write_read<D: Device, const N: usize, const R: usize>(
+        &self,
+        handle: DeviceHandle,
+        address: u8,
+        tx: &[u8],
+        rx: &mut [u8],
+        deadline: u32,
+    ) -> Result<()>
+    where
+        A: Access<D, N, R>,
+    {
+        self.operate(
+            handle.id,
+            Operation::Io(handle.sequence, DeviceCapabilities::I2C),
+            |driver| {
+                driver
+                    .i2c()
+                    .ok_or(Error::Unsupported)?
+                    .write_read(address, tx, rx, deadline)
+            },
+        )
+        .map(|(value, _)| value)
+    }
+
     pub fn set_high<D: Device, const N: usize, const R: usize>(
         &self,
         handle: DeviceHandle,

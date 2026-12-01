@@ -138,3 +138,13 @@ select the workload and profile with the [capture script](../scripts/validation/
 It uses 100 kHz SWD, identifies the image by SHA-256, and records raw
 UART and pre/post SWD checks. The [hardware procedure](validation/M9-hardware-template.md)
 covers the separate operator measurements.
+
+## M10 probe build
+
+Run `./scripts/validation/m10-hardware.ps1 -Profile hsi-no-heap -BuildOnly` from the repository root. Available profiles also include `hsi-tlsf`, `hse-no-heap` and `hse-tlsf`. The feature is `m10-probe`. Review the [hardware worksheet](validation/M10-hardware-template.md) before enabling the probe on the board.
+
+Use `./scripts/validation/m10-hardware.ps1 -SharedBus -Profile hsi-no-heap -BuildOnly`
+to build the scheduled SPI2 validation. The `m10-shared-i2c` firmware
+feature adds the scheduled I2C1 endpoint and a read-only EEPROM check.
+Build it locally with `cargo build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m10-shared-i2c`.
+Enable this profile on the board after confirming the external pull-ups.

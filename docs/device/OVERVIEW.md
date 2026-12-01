@@ -28,13 +28,19 @@ routes ordinary console output through the single USART device after
 handoff. See [resource ownership](RESOURCE.md).
 
 The adapter rejects Handler Mode, PRIMASK and BASEPRI callers before
-accessing the table. A callback may be preempted. Device operations never
-wait for another owner and provide no lock donation or waiter queue. A
+accessing the table. A callback may be preempted. Registry reservations
+never wait for another owner and provide no lock donation or waiter queue. A
 high-priority caller can observe Busy until a preempted owner resumes.
 It should return or sleep using the scheduler between bounded retries.
 Drivers must complete bounded callbacks, including rollback, and must
 return before terminating the task. NMI and fault diagnostics use their
 existing terminal-only path.
+
+The scheduled SPI2 and I2C1 facade adds an M6 priority-inheritance lock
+before invoking the service. DMA wait notifications use scheduler events
+while the driver is loaned and registry metadata is accessible to other
+tasks. The callback has a bounded wrapping deadline and returns only after
+DMA cleanup, with resource quarantine on an uncertain stop.
 
 ## Complexity
 

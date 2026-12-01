@@ -24,3 +24,9 @@ pub mod timer;
 
 #[cfg(any(target_os = "none", test))]
 pub mod adc;
+
+pub mod dma;
+pub mod i2c;
+#[cfg(target_os = "none")]
+pub mod poll;
+pub mod spi;

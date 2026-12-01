@@ -24,6 +24,9 @@ pub enum DeviceError {
     Busy,
     WouldBlock,
     Timeout,
+    Cancelled,
+    Nack,
+    ArbitrationLost,
     PermissionDenied,
     Io,
     Faulted,
@@ -89,6 +92,8 @@ impl DeviceCapabilities {
     pub const CHARACTER: Self = Self(1);
     pub const OUTPUT: Self = Self(2);
     pub const ANALOG_INPUT: Self = Self(4);
+    pub const SPI: Self = Self(8);
+    pub const I2C: Self = Self(16);
 
     pub const fn union(self, other: Self) -> Self {
         Self(self.0 | other.0)
@@ -137,6 +142,12 @@ pub trait Device {
     fn output(&mut self) -> Option<&mut dyn OutputPin> {
         None
     }
+    fn spi(&mut self) -> Option<&mut dyn SpiBus> {
+        None
+    }
+    fn i2c(&mut self) -> Option<&mut dyn I2cBus> {
+        None
+    }
 }
 
 pub trait CharacterDevice {
@@ -158,4 +169,16 @@ pub mod buzzer;
 
 pub trait AnalogInput {
     fn sample(&mut self) -> Result<u16>;
+}
+
+/// One select-to-release SPI transaction. Deadline is an absolute tick in
+/// the driver's wrapping clock domain, within half a cycle of the caller.
+pub trait SpiBus {
+    fn transfer(&mut self, tx: &[u8], rx: &mut [u8], deadline: u32) -> Result<()>;
+}
+
+/// One 7-bit I2C transaction with a repeated START when both phases exist.
+/// Deadline has the same contract as on `SpiBus`.
+pub trait I2cBus {
+    fn write_read(&mut self, address: u8, tx: &[u8], rx: &mut [u8], deadline: u32) -> Result<()>;
 }

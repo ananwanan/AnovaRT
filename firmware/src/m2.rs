@@ -90,7 +90,7 @@ pub fn run(led: board::Led) -> ! {
     } else {
         Fault::None
     };
-    let (init, mut serial) = m1::initialize(fault, !SILENT_TEST);
+    let (init, mut serial, mut _rcc) = m1::initialize(fault, !SILENT_TEST);
     nvic::configure_preemption();
     fault::configure();
     SystemException::SvCall.set_priority(priority(8));
@@ -110,6 +110,44 @@ pub fn run(led: board::Led) -> ! {
     // SAFETY: VTOR and the handlers are installed. SysTick and external IRQs
     // are enabled only by the code that owns their state.
     unsafe { interrupt::unmask() };
+    #[cfg(feature = "m10-probe")]
+    {
+        let mut resources = anova_device::ResourceManager::<13>::new();
+        // SAFETY: The explicit board probe profile requires the wiring and
+        // pull-up checks. No scheduled task or external IRQ owns these pins yet.
+        let probe = unsafe {
+            board::buses::probe(
+                &mut _rcc,
+                init.clocks,
+                &mut resources,
+                anova_device::Owner::SYSTEM,
+            )
+        };
+        if let Some(uart) = serial.as_mut() {
+            let _ = writeln!(
+                uart,
+                "[M10] probe={probe:?} remaining_claims={}\r",
+                resources.len()
+            );
+            let passed = probe.is_ok_and(|probe| {
+                probe.dma_copy.is_ok()
+                    && probe.eeprom.is_ok()
+                    && probe.eeprom_dma.is_ok()
+                    && probe.jedec.is_ok_and(|id| {
+                        id[0] != 0 && id[0] != 0xff && id[2] == 0x18 && probe.jedec_dma == Ok(id)
+                    })
+            }) && resources.is_empty();
+            let _ = writeln!(
+                uart,
+                "[M10] PROBE {}\r",
+                if passed { "PASS" } else { "FAIL" }
+            );
+        }
+    }
+    #[cfg(feature = "m10-dma-irq")]
+    _rcc.enable(board::rcc::Peripheral::Dma1);
+    #[cfg(feature = "m10-shared-bus")]
+    board::buses::shared::enable_clocks(&mut _rcc);
     #[cfg(feature = "m3-test-tlsf")]
     crate::m3::test_handler_rejection(&mut serial);
     if NVIC_TEST {
@@ -213,7 +251,7 @@ fn report(serial: &mut Option<board::usart::Usart1>, test: &str, details: &str) 
 }
 
 #[cfg(feature = "m4")]
-#[cfg(feature = "m7-test-wrap")]
+#[cfg(any(feature = "m7-test-wrap", feature = "m10-shared-bus"))]
 pub(crate) fn seed_wrap() {
     assert!(!interrupt::interrupts_enabled());
     CLOCK.set_test_ticks(u32::MAX - 2);
@@ -293,6 +331,9 @@ global_asm!(
     include_str!("m2_entries.s"),
     m4 = const cfg!(feature = "m4") as u8,
     m9 = const cfg!(feature = "m9") as u8,
+    m10_dma_irq = const cfg!(feature = "m10-dma-irq") as u8,
+    m10_shared_bus = const cfg!(feature = "m10-shared-bus") as u8,
+    m10_shared_i2c = const cfg!(feature = "m10-shared-i2c") as u8,
     test_irq = const (NVIC_TEST || CRITICAL_TEST) as u8,
     low = const LOW.number(),
     high = const HIGH.number(),

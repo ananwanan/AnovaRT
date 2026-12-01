@@ -5,7 +5,7 @@
 use anova_stm32f1::gpio::{Output, Port};
 
 #[cfg(target_os = "none")]
-pub use anova_stm32f1::{exti, irq, rcc, timer, usart};
+pub use anova_stm32f1::{dma, exti, irq, rcc, timer, usart};
 
 pub const NAME: &str = "Three Blue Whales Elite ME V6";
 pub const MCU: &str = "STM32F103ZET6 / Cortex-M3";
@@ -111,3 +111,33 @@ pub mod memory;
 
 #[cfg(all(target_os = "none", feature = "device-model"))]
 pub mod devices;
+
+#[cfg(all(
+    target_os = "none",
+    any(feature = "m10-probe", feature = "m10-shared-bus")
+))]
+pub mod buses;
+
+#[cfg(all(target_os = "none", feature = "m10-i2c-pull-probe"))]
+/// Counts high samples on PB6 and PB7 in floating, weak pull-up, and restored
+/// floating input modes. Each phase samples each line 16 times.
+///
+/// # Safety
+/// The caller owns PB6 and PB7 and keeps both lines in input mode.
+pub unsafe fn i2c_pull_probe(mut settle: impl FnMut()) -> [[u8; 2]; 3] {
+    use anova_stm32f1::gpio::{Gpio, Mode, Pin};
+
+    let pins = [6, 7].map(|number| Pin::new(Port::B, number).unwrap());
+    [Mode::Floating, Mode::PullUp, Mode::Floating].map(|mode| {
+        // SAFETY: Both pins are owned and every selected mode is an input.
+        let inputs = pins.map(|pin| unsafe { Gpio::configure(pin, mode) });
+        let mut high = [0; 2];
+        for _ in 0..16 {
+            settle();
+            for (count, input) in high.iter_mut().zip(&inputs) {
+                *count += u8::from(input.input_high());
+            }
+        }
+        high
+    })
+}

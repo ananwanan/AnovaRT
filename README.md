@@ -35,6 +35,8 @@ M8 adds a fixed-capacity device registry, transactional resource claims, exclusi
 
 M9 adds GPIO/EXTI buttons, ADC1, timer/PWM and buzzer diagnostics. The maintainer closed M9 with the buzzer acoustic failure, independent ADC measurements and remaining reliability checks recorded for follow-up. See the [M9 hardware record](docs/validation/M9-hardware-2026-12-01.md).
 
+M10 is in progress. The V6 firmware has registry-backed shared SPI2 and I2C1 with priority inheritance and interrupt-driven DMA waits. I2C1 board validation awaits external pull-ups. See the [M10 bus overview](docs/buses/OVERVIEW.md).
+
 ## Documentation
 - [Roadmap](docs/ROADMAP.md)
 - [Progress](docs/PROGRESS.md)

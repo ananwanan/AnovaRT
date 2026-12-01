@@ -28,7 +28,19 @@ pub fn run(mut led: board::Led) -> ! {
         Fault::None
     };
 
-    let (init, mut serial) = initialize(fault, true);
+    let (init, mut serial, _) = initialize(fault, true);
+    #[cfg(feature = "m10-i2c-pull-probe")]
+    if let Some(uart) = serial.as_mut() {
+        // SAFETY: This one-shot M1 startup probe owns both pins and keeps
+        // them in input mode. No I2C peripheral is enabled.
+        let [floating, pull_up, restored] =
+            unsafe { board::i2c_pull_probe(|| anova_cortex_m::delay_iterations(10_000)) };
+        let _ = writeln!(
+            uart,
+            "[M10][I2C-PULL] high_count_of_16 PB6/PB7 floating={floating:?} pull_up={pull_up:?} restored={restored:?}\r"
+        );
+        let _ = uart.flush();
+    }
     let clocks = init.clocks;
     if panic_test {
         panic!("M1 panic diagnostic test");
@@ -54,7 +66,7 @@ pub fn run(mut led: board::Led) -> ! {
 pub(crate) fn initialize(
     fault: Fault,
     use_console: bool,
-) -> (board::rcc::ClockInit, Option<Usart1>) {
+) -> (board::rcc::ClockInit, Option<Usart1>, board::rcc::Rcc) {
     // SAFETY: Startup calls this once, with configurable interrupts masked.
     // Initial LED setup completed all RCC accesses before ownership transfers.
     let mut rcc = unsafe { board::rcc::Rcc::after_reset() };
@@ -74,7 +86,7 @@ pub(crate) fn initialize(
         CONSOLE_READY.store(true, Ordering::Release);
         let _ = banner(uart, init);
     }
-    (init, serial)
+    (init, serial, rcc)
 }
 
 #[cfg(not(feature = "m5"))]

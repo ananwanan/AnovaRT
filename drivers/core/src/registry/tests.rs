@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 use super::*;
-use crate::{CharacterDevice, DeviceClass, Resource};
+use crate::{CharacterDevice, DeviceClass, I2cBus, Resource, SpiBus};
 use core::cell::{Cell, RefCell};
 
 const PIN: Request = Request::exclusive(Resource::Gpio { port: 0, pin: 13 });
@@ -61,6 +61,113 @@ fn info(name: &str) -> DeviceInfo {
         class: DeviceClass::Character,
         capabilities: DeviceCapabilities::CHARACTER,
     }
+}
+
+#[test]
+fn bus_loan_returns_after_cancel_and_preserves_claims_when_faulted() {
+    struct Bus<'a> {
+        hook: &'a dyn Fn(),
+        failure: &'a Cell<Option<Error>>,
+    }
+
+    impl Device for Bus<'_> {
+        fn init(&mut self) -> Result<()> {
+            Ok(())
+        }
+        fn deinit(&mut self) -> Result<()> {
+            Ok(())
+        }
+        fn spi(&mut self) -> Option<&mut dyn SpiBus> {
+            Some(self)
+        }
+        fn i2c(&mut self) -> Option<&mut dyn I2cBus> {
+            Some(self)
+        }
+    }
+
+    impl SpiBus for Bus<'_> {
+        fn transfer(&mut self, tx: &[u8], rx: &mut [u8], deadline: u32) -> Result<()> {
+            assert_eq!(deadline, 1);
+            (self.hook)();
+            if let Some(error) = self.failure.get() {
+                return Err(error);
+            }
+            rx.copy_from_slice(tx);
+            Ok(())
+        }
+    }
+
+    impl I2cBus for Bus<'_> {
+        fn write_read(
+            &mut self,
+            address: u8,
+            tx: &[u8],
+            rx: &mut [u8],
+            deadline: u32,
+        ) -> Result<()> {
+            assert_eq!(address, 0x50);
+            self.transfer(tx, rx, deadline)
+        }
+    }
+
+    let handle = Cell::new(None);
+    let failing = Cell::new(Some(Error::Cancelled));
+    let nested = Cell::new(None::<&dyn Fn()>);
+    let hook = || nested.get().unwrap()();
+    let service = Service(Local(RefCell::new(Registry::<Bus<'_>, 2, 1>::new())));
+    let reenter = || {
+        // This also checks the driver callback is outside the metadata loan.
+        assert_eq!(service.close(handle.get().unwrap()), Err(Error::Busy));
+    };
+    nested.set(Some(&reenter));
+    let info = DeviceInfo {
+        name: DeviceName::new("bus0").unwrap(),
+        class: DeviceClass::Bus,
+        capabilities: DeviceCapabilities::SPI.union(DeviceCapabilities::I2C),
+    };
+    let id = service
+        .0
+        .with(|r| {
+            r.register(
+                info,
+                Bus {
+                    hook: &hook,
+                    failure: &failing,
+                },
+                CLAIMS,
+            )
+        })
+        .unwrap()
+        .unwrap();
+    service.init(id).unwrap();
+    let token = service.open(id).unwrap();
+    handle.set(Some(token));
+    let mut data = [0xa5];
+    assert_eq!(
+        service.spi_transfer(token, &[7], &mut data, 1),
+        Err(Error::Cancelled)
+    );
+    assert_eq!(data, [0xa5]);
+    failing.set(None);
+    assert_eq!(
+        service.i2c_write_read(token, 0x50, &[7], &mut data, 1),
+        Ok(())
+    );
+    assert_eq!(data, [7]);
+    failing.set(Some(Error::Faulted));
+    assert_eq!(
+        service.spi_transfer(token, &[9], &mut data, 1),
+        Err(Error::Faulted)
+    );
+    assert_eq!(
+        service.spi_transfer(token, &[9], &mut data, 1),
+        Err(Error::InvalidHandle)
+    );
+    assert_eq!(
+        service.0.with(|r| r.get_state(id)).unwrap(),
+        Ok(State::Faulted)
+    );
+    assert_eq!(service.0.with(|r| r.resource_usage()).unwrap(), (1, 1));
 }
 
 #[test]
