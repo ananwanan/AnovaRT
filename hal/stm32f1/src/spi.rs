@@ -256,16 +256,13 @@ mod hardware {
             budget: &mut u32,
         ) -> Result<(), Error> {
             let len = Self::length(self.wide, tx.len(), rx.len())?;
-            self.exchange(
-                len,
-                budget,
-                |i| tx.get(i).copied().unwrap_or(0xff).into(),
-                |i, data| {
-                    if let Some(slot) = rx.get_mut(i) {
-                        *slot = data as u8;
-                    }
-                },
-            )
+            self.exchange(len, budget, |bus, i, budget| {
+                let data = bus.frame(tx.get(i).copied().unwrap_or(0xff).into(), budget)?;
+                if let Some(slot) = rx.get_mut(i) {
+                    *slot = data as u8;
+                }
+                Ok(())
+            })
         }
 
         pub fn transfer16(
@@ -275,16 +272,37 @@ mod hardware {
             budget: &mut u32,
         ) -> Result<(), Error> {
             let len = Self::length(!self.wide, tx.len(), rx.len())?;
-            self.exchange(
-                len,
-                budget,
-                |i| tx.get(i).copied().unwrap_or(0xffff),
-                |i, data| {
-                    if let Some(slot) = rx.get_mut(i) {
-                        *slot = data;
-                    }
-                },
-            )
+            self.exchange(len, budget, |bus, i, budget| {
+                let data = bus.frame(tx.get(i).copied().unwrap_or(0xffff), budget)?;
+                if let Some(slot) = rx.get_mut(i) {
+                    *slot = data;
+                }
+                Ok(())
+            })
+        }
+
+        pub fn transfer8_in_place(
+            &mut self,
+            frames: &mut [u8],
+            budget: &mut u32,
+        ) -> Result<(), Error> {
+            let len = Self::length(self.wide, frames.len(), frames.len())?;
+            self.exchange(len, budget, |bus, i, budget| {
+                frames[i] = bus.frame(u16::from(frames[i]), budget)? as u8;
+                Ok(())
+            })
+        }
+
+        pub fn transfer16_in_place(
+            &mut self,
+            frames: &mut [u16],
+            budget: &mut u32,
+        ) -> Result<(), Error> {
+            let len = Self::length(!self.wide, frames.len(), frames.len())?;
+            self.exchange(len, budget, |bus, i, budget| {
+                frames[i] = bus.frame(frames[i], budget)?;
+                Ok(())
+            })
         }
 
         fn length(wrong_width: bool, tx: usize, rx: usize) -> Result<usize, Error> {
@@ -298,15 +316,11 @@ mod hardware {
             &mut self,
             len: usize,
             budget: &mut u32,
-            tx: impl Fn(usize) -> u16,
-            mut rx: impl FnMut(usize, u16),
+            mut transfer: impl FnMut(&mut Self, usize, &mut u32) -> Result<(), Error>,
         ) -> Result<(), Error> {
             let result = (|| {
                 for i in 0..len {
-                    self.wait(2, 2, budget)?;
-                    self.write(12, tx(i));
-                    self.wait(1, 1, budget)?;
-                    rx(i, self.read(12));
+                    transfer(self, i, budget)?;
                 }
                 self.wait(0x82, 2, budget)
             })();
@@ -314,6 +328,13 @@ mod hardware {
                 self.recover();
             }
             result
+        }
+
+        fn frame(&mut self, value: u16, budget: &mut u32) -> Result<u16, Error> {
+            self.wait(2, 2, budget)?;
+            self.write(12, value);
+            self.wait(1, 1, budget)?;
+            Ok(self.read(12))
         }
 
         fn recover(&mut self) {
