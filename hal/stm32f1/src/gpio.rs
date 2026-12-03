@@ -111,16 +111,20 @@ impl Gpio {
     /// level on this board, and keeps the shared port clock available. Never
     /// reconfigure the pin or its latch from NMI, HardFault, or DMA.
     pub unsafe fn configure(pin: Pin, mode: Mode) -> Self {
+        let (field, initial) = mode.configuration();
+        Self::configure_field(pin, field, initial, true)
+    }
+
+    fn configure_field(pin: Pin, field: u32, latch: Option<bool>, preload: bool) -> Self {
         let (base, clock) = pin.port.registers();
         let (offset, shift) = config_field(pin.number);
-        let (field, initial) = mode.configuration();
         anova_cortex_m::interrupt::critical_section(|| {
             // SAFETY: The validated pin selects aligned STM32F1 registers.
             // The single-core mask protects RCC/CR RMW against configurable IRQs.
             unsafe {
                 mmio::write(RCC_APB2ENR, mmio::read(RCC_APB2ENR) | clock);
                 let _ = mmio::read(RCC_APB2ENR);
-                if let Some(high) = initial {
+                if preload && let Some(high) = latch {
                     mmio::write(base + 0x10, bsrr(pin.number, high));
                 }
                 let address = base + offset;
@@ -128,6 +132,9 @@ impl Gpio {
                     address,
                     (mmio::read(address) & !(0xf << shift)) | (field << shift),
                 );
+                if !preload && let Some(high) = latch {
+                    mmio::write(base + 0x10, bsrr(pin.number, high));
+                }
             }
         });
         Self(pin)
@@ -164,6 +171,64 @@ impl Gpio {
     pub unsafe fn release(self, idle: Mode) {
         // SAFETY: Ownership is retained until return and the caller verifies idle.
         let _ = unsafe { Self::configure(self.0, idle) };
+    }
+}
+
+/// Saves the GPIO mode and output latch of an exclusive pin. The shared
+/// GPIO clock stays enabled under the BSP's clock-gate policy.
+#[cfg(target_os = "none")]
+pub struct SavedPin {
+    pin: Pin,
+    field: u32,
+    latch: bool,
+}
+
+#[cfg(target_os = "none")]
+impl SavedPin {
+    /// # Safety
+    /// Keep exclusive pin and compatible GPIO clock claims for this guard's
+    /// lifetime, with no reconfiguration or writes by NMI, HardFault or DMA.
+    pub unsafe fn capture(pin: Pin) -> Self {
+        let (base, clock) = pin.port.registers();
+        let (offset, shift) = config_field(pin.number);
+        anova_cortex_m::interrupt::critical_section(|| {
+            // SAFETY: The caller owns the validated pin and its clock access.
+            unsafe {
+                mmio::write(RCC_APB2ENR, mmio::read(RCC_APB2ENR) | clock);
+                let _ = mmio::read(RCC_APB2ENR);
+                Self {
+                    pin,
+                    field: (mmio::read(base + offset) >> shift) & 0xf,
+                    latch: mmio::read(base + 0x0c) & (1 << pin.number) != 0,
+                }
+            }
+        })
+    }
+
+    /// # Safety
+    /// The board must permit the given mode and initial level for this pin.
+    pub unsafe fn configure(&mut self, mode: Mode) {
+        // SAFETY: The guard keeps ownership, and the caller verifies this mode.
+        let _ = unsafe { Gpio::configure(self.pin, mode) };
+    }
+
+    pub fn input_high(&self) -> bool {
+        Gpio(self.pin).input_high()
+    }
+
+    /// Change the output latch of the owned pin.
+    pub fn set_high(&mut self, high: bool) {
+        Gpio(self.pin).set_high(high);
+    }
+}
+
+#[cfg(target_os = "none")]
+impl Drop for SavedPin {
+    fn drop(&mut self) {
+        // Restore inputs before their saved latch so a low reset latch
+        // cannot briefly assert a chip select that we were driving high.
+        let preload = self.field & 3 != 0;
+        let _ = Gpio::configure_field(self.pin, self.field, Some(self.latch), preload);
     }
 }
 

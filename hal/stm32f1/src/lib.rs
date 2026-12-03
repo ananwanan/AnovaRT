@@ -26,6 +26,8 @@ pub mod timer;
 pub mod adc;
 
 pub mod dma;
+#[cfg(target_os = "none")]
+pub mod fsmc;
 pub mod i2c;
 #[cfg(target_os = "none")]
 pub mod poll;

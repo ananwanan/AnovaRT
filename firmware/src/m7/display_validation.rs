@@ -567,13 +567,15 @@ pub(super) fn run(mut led: Led, uart: &mut Option<Usart1>, hclk: u32) -> Led {
             regions.heap.end - regions.heap.start
         ),
     );
+    #[cfg(not(feature = "m11-lcd-probe"))]
     report(
         uart,
-        format_args!("LCD PROBE BLOCKED installed module identity"),
+        format_args!("LCD PROBE BLOCKED physical probe disabled"),
     );
+    #[cfg(not(feature = "m11-touch-probe"))]
     report(
         uart,
-        format_args!("TOUCH PROBE BLOCKED installed module identity"),
+        format_args!("TOUCH PROBE BLOCKED physical probe disabled"),
     );
     report(
         uart,

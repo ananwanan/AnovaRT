@@ -109,8 +109,14 @@ impl Led {
 #[cfg(target_os = "none")]
 pub mod memory;
 
+#[cfg(all(target_os = "none", feature = "confirmed-m11-touch-probe"))]
+pub mod touch_probe;
+
 #[cfg(all(target_os = "none", feature = "device-model"))]
 pub mod devices;
+
+#[cfg(all(target_os = "none", feature = "m11-lcd-probe"))]
+pub mod lcd_probe;
 
 #[cfg(all(
     target_os = "none",

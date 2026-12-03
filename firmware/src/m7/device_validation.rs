@@ -27,6 +27,10 @@ const MOCK_REQUESTS: &[Request] = &[Request::exclusive(Resource::Dma(1))];
 const MOCK_NAME: &str = "mock";
 
 pub(super) enum Driver {
+    #[cfg(feature = "m11-lcd-probe")]
+    LcdProbe(super::lcd_probe::Probe),
+    #[cfg(feature = "m11-touch-probe")]
+    TouchProbe(super::touch_probe::Probe),
     #[cfg(feature = "m11")]
     Lcd(super::display_validation::DiagnosticDisplay),
     #[cfg(feature = "m11")]
@@ -47,6 +51,10 @@ pub(super) enum Driver {
 impl Device for Driver {
     fn init(&mut self) -> Result<()> {
         match self {
+            #[cfg(feature = "m11-lcd-probe")]
+            Self::LcdProbe(driver) => driver.init(),
+            #[cfg(feature = "m11-touch-probe")]
+            Self::TouchProbe(driver) => driver.init(),
             #[cfg(feature = "m11")]
             Self::Lcd(driver) => driver.init(),
             #[cfg(feature = "m11")]
@@ -63,6 +71,10 @@ impl Device for Driver {
 
     fn deinit(&mut self) -> Result<()> {
         match self {
+            #[cfg(feature = "m11-lcd-probe")]
+            Self::LcdProbe(driver) => driver.deinit(),
+            #[cfg(feature = "m11-touch-probe")]
+            Self::TouchProbe(driver) => driver.deinit(),
             #[cfg(feature = "m11")]
             Self::Lcd(driver) => driver.deinit(),
             #[cfg(feature = "m11")]
@@ -90,6 +102,10 @@ impl Device for Driver {
 
     fn close(&mut self) -> Result<()> {
         match self {
+            #[cfg(feature = "m11-lcd-probe")]
+            Self::LcdProbe(_) => Ok(()),
+            #[cfg(feature = "m11-touch-probe")]
+            Self::TouchProbe(_) => Ok(()),
             #[cfg(feature = "m11")]
             Self::Lcd(_) | Self::Touch(_) => Ok(()),
             #[cfg(feature = "m10-shared-bus")]

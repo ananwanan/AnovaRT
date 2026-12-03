@@ -3,7 +3,7 @@
 param(
     [ValidateSet('hsi-no-heap', 'hsi-tlsf', 'hse-no-heap', 'hse-tlsf')]
     [string] $Profile = 'hsi-no-heap',
-    [ValidateSet('safe', 'button', 'adc', 'buzzer', 'output', 'acceptance', 'm10', 'm10-dma', 'm10-shared', 'm11')]
+    [ValidateSet('safe', 'button', 'adc', 'buzzer', 'output', 'acceptance', 'm10', 'm10-dma', 'm10-shared', 'm11', 'm11-lcd-probe', 'm11-touch-probe')]
     [string] $Workload = 'safe',
     [string] $Port,
     [ValidateRange(1, 3600)]
@@ -34,9 +34,11 @@ $feature = @{
     'm10-dma' = 'm10-dma-irq'
     'm10-shared' = 'm10-shared-bus'
     m11 = 'm11-acceptance'
+    'm11-lcd-probe' = 'm11-lcd-probe'
+    'm11-touch-probe' = 'm11-touch-probe'
 }[$Workload]
 $features = @($feature)
-if ($Workload -ne 'm11') { $features += 'confirmed-usart1' }
+if (!$Workload.StartsWith('m11')) { $features += 'confirmed-usart1' }
 if ($Profile.StartsWith('hse')) { $features += 'confirmed-hse-8mhz' }
 if ($Profile.EndsWith('-tlsf')) { $features += 'heap-tlsf' }
 $target = switch ($Workload) {
@@ -44,6 +46,8 @@ $target = switch ($Workload) {
     'm10-dma' { "target/m10/dma-irq/$Profile" }
     'm10-shared' { "target/m10/shared-bus/$Profile" }
     'm11' { "target/m11/$Profile" }
+    'm11-lcd-probe' { "target/m11/lcd-probe/$Profile" }
+    'm11-touch-probe' { "target/m11/touch-probe/$Profile" }
     default { "target/m9-closure-build/$Workload/$Profile" }
 }
 $elf = "$target/thumbv7m-none-eabi/release/anova-firmware"
@@ -61,7 +65,7 @@ if ($DryRun) {
 if (!$BuildOnly -and !$AuthorizeFlash) {
     throw 'Programming overwrites Flash. Confirm board, BOOT0, jumper placement and backup before passing -AuthorizeFlash.'
 }
-if (($Workload.StartsWith('m10') -or $Workload -eq 'm11') -and !$BuildOnly -and !$Port) {
+if (($Workload.StartsWith('m10') -or $Workload.StartsWith('m11')) -and !$BuildOnly -and !$Port) {
     throw 'Specify the confirmed USART1 COM port for the selected board workload.'
 }
 
@@ -141,6 +145,8 @@ try {
         'm10-dma' = '^\[M10\] DMA IRQ (?:PASS|FAIL).*remaining_claims=\d+\s*$'
         'm10-shared' = '^\[M10\] SHARED BUS (?:PASS|FAIL).*worker-PSP=\d+\s*$'
         'm11' = '^\[M11\] SUMMARY (?:BLOCKED software=PASS physical=BLOCKED visual=PENDING|FAIL software=.*)\s*$'
+        'm11-lcd-probe' = '^\[M11\] LCD ID (?:READ controller=\S+|FAIL .*)\s*$'
+        'm11-touch-probe' = '^\[M11\] TOUCH RAW (?:PASS|PENDING) samples=.* released=(?:true|false)\r?$|^\[M11\] TOUCH RAW FAIL \w+\r?$'
     }[$Workload]
     if ($FullRegression) {
         $earlyMarker = '^\[M8\] PASS\s*$|^\[M11\] SUMMARY FAIL\b|^\[(?:PANIC|FAULT)\]'
@@ -185,6 +191,8 @@ try {
         'm10-dma' = '^\[M10\] DMA IRQ PASS .*remaining_claims=0\s*$'
         'm10-shared' = '^\[M10\] SHARED BUS PASS .*controller-PSP=\d+ worker-PSP=\d+\s*$'
         'm11' = '^\[M11\] SUMMARY BLOCKED software=PASS physical=BLOCKED visual=PENDING\s*$'
+        'm11-lcd-probe' = '^\[M11\] LCD ID READ controller=\S+\s*$'
+        'm11-touch-probe' = '^\[M11\] TOUCH RAW (?:PASS|PENDING)\b'
     }
     if (!(Select-String -LiteralPath $raw -Pattern $markers[$Workload] -Quiet)) {
         throw 'UART timed out before the workload marker.'

@@ -16,10 +16,14 @@ mod display_validation;
 mod dma_validation;
 #[cfg(feature = "m9")]
 mod exti_validation;
+#[cfg(feature = "m11-lcd-probe")]
+mod lcd_probe;
 #[cfg(feature = "m9-output-bench")]
 mod output_validation;
 #[cfg(feature = "m10-shared-bus")]
 pub(crate) mod shared_bus;
+#[cfg(feature = "m11-touch-probe")]
+mod touch_probe;
 
 use anova_board::{Led, irq, memory, usart::Usart1};
 use anova_cortex_m::{context, cycles::CycleCounter, interrupt, nvic::Priority, systick};
@@ -364,6 +368,10 @@ extern "C" fn controller(_: u32) {
         }
     );
     systick::start(hclk, anova_kernel::time::TICK_HZ).unwrap();
+    #[cfg(feature = "m11-lcd-probe")]
+    lcd_probe::report(&mut uart);
+    #[cfg(feature = "m11-touch-probe")]
+    touch_probe::report(&mut uart, hclk);
     #[cfg(feature = "m10-dma-irq")]
     dma_validation::run(&mut uart, signals().event);
     #[cfg(feature = "m10-shared-bus")]

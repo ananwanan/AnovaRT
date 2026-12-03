@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [features]
+m11-lcd-probe = ["dep:anova-device"]
 m10-shared-bus = ["dep:anova-device"]
 m10-shared-i2c = ["m10-shared-bus"]
 m10-i2c-pull-probe = []
@@ -14,6 +15,7 @@ confirmed-usart1 = []
 confirmed-m9-potentiometer = ["device-model"]
 m9-button-probe = []
 m10-probe = ["dep:anova-device"]
+confirmed-m11-touch-probe = ["device-model"]
 
 [target.thumbv7m-none-eabi.dependencies]
 anova-stm32f1 = { path = "../../hal/stm32f1" }
