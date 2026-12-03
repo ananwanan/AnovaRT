@@ -99,6 +99,13 @@ pub struct RegisterReads {
 }
 
 impl RegisterReads {
+    /// Write one command or data halfword using the configured asynchronous bank.
+    pub fn write(&mut self, command: bool, value: u16) {
+        let address = if command { NE4_START } else { self.data };
+        // SAFETY: This handle is only available while the mapped bank is owned.
+        unsafe { core::ptr::write_volatile(core::ptr::without_provenance_mut(address), value) };
+    }
+
     /// Send one command byte and read the requested number of raw halfwords.
     /// FSMC generates one external cycle per halfword.
     pub fn read<const N: usize>(&mut self, command: u8) -> [u16; N] {

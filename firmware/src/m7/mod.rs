@@ -370,6 +370,8 @@ extern "C" fn controller(_: u32) {
     systick::start(hclk, anova_kernel::time::TICK_HZ).unwrap();
     #[cfg(feature = "m11-lcd-probe")]
     lcd_probe::report(&mut uart);
+    #[cfg(feature = "m11-lcd-demo")]
+    lcd_probe::demo::report(&mut uart);
     #[cfg(feature = "m11-touch-probe")]
     touch_probe::report(&mut uart, hclk);
     #[cfg(feature = "m10-dma-irq")]

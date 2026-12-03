@@ -6,6 +6,7 @@ use anova_stm32f1::{
     fsmc,
     gpio::{Pin, Port},
 };
+pub use anova_stm32f1::{fsmc::RegisterReads, gpio::SavedPin};
 
 const fn pin(port: Port, number: u8) -> Pin {
     Pin::new(port, number).unwrap()
@@ -77,6 +78,40 @@ const fn requests() -> [Request; 27] {
 }
 
 pub const REQUESTS: &[Request] = &requests();
+
+const BL: Pin = pin(Port::B, 0);
+
+const fn display_requests() -> [Request; 29] {
+    let mut all = [gpio_request(BL); 29];
+    let probe = requests();
+    let mut i = 0;
+    while i < probe.len() {
+        all[i] = probe[i];
+        i += 1;
+    }
+    all[28] = gpio_gate(Port::B);
+    all
+}
+
+pub const DISPLAY_REQUESTS: &[Request] = &display_requests();
+
+/// # Safety
+/// Hold DISPLAY_REQUESTS and satisfy the module and clock requirements of
+/// read_ids. Verify PB0 active-high backlight and safe module power first.
+pub unsafe fn with_display_bus<T>(
+    operation: impl FnOnce(&mut fsmc::RegisterReads, &mut anova_stm32f1::gpio::SavedPin) -> Result<T>,
+) -> Result<T> {
+    use anova_stm32f1::gpio::{Mode, SavedPin, Speed};
+    // SAFETY: The caller owns the entire route, including the backlight pin.
+    unsafe {
+        let mut backlight = SavedPin::capture(BL);
+        backlight.configure(Mode::PushPull(Speed::Mhz2, false));
+        let result = fsmc::with_ne4(SIGNALS, SELECT, 10, |bus| operation(bus, &mut backlight))
+            .map_err(|_| DeviceError::ResourceBusy);
+        backlight.set_high(false);
+        result?
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ProbeIds {

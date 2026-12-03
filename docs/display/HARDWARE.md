@@ -110,8 +110,16 @@ runs. This establishes a working display-write baseline for that assembly.
 It does not establish the controller ID or explain the later heating.
 The board and module should remain unpowered pending electrical inspection.
 The portable ILI9341 driver uses the documented command protocol and is
-tested with a simulated transport. The production FSMC write binding and
-its measured behavior remain open.
+tested with a simulated transport. The opt-in `m11-lcd-demo` firmware
+uses scoped registry claims and the FSMC write transport to draw text and
+the pixel cat. It holds the image for five seconds, then disables the
+backlight and restores the bus. The demo explicitly selects the ILI9341
+protocol based on the earlier working image. Its behavior on the fitted
+panel remains unverified.
+
+`cargo m11-lcd-demo-build` builds the HSI No Heap image without
+connecting to the board. Strict target Clippy and ELF checks passed.
+The image loads 116,244 bytes of Flash and reserves 31,368 bytes of SRAM.
 
 The 2026-12-03 combined HSI No Heap run used source checkpoint
 `22e1960`, with ELF SHA-256

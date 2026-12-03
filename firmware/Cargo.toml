@@ -8,6 +8,7 @@ license.workspace = true
 m11 = ["m9", "m7-test-wrap"]
 m11-acceptance = ["m11", "confirmed-usart1"]
 m11-lcd-probe = ["m11-acceptance", "anova-board/m11-lcd-probe"]
+m11-lcd-demo = ["m11-lcd-probe"]
 m11-touch-probe = ["m11-acceptance", "anova-board/confirmed-m11-touch-probe"]
 m10-shared-bus = ["m9", "confirmed-usart1", "anova-board/m10-shared-bus"]
 m10-shared-i2c = ["m10-shared-bus", "anova-board/m10-shared-i2c"]

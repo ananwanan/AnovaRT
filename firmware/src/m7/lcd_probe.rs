@@ -11,10 +11,17 @@ use anova_device::{
 };
 use core::fmt::Write;
 
-pub(super) struct Probe(Option<ProbeIds>);
+pub(super) struct Probe(Option<ProbeIds>, bool);
 
 impl Device for Probe {
     fn init(&mut self) -> Result<()> {
+        if self.1 {
+            #[cfg(feature = "m11-lcd-demo")]
+            // SAFETY: The demo is registered with DISPLAY_REQUESTS.
+            return unsafe { demo::draw() };
+            #[cfg(not(feature = "m11-lcd-demo"))]
+            return Err(DeviceError::Unsupported);
+        }
         // SAFETY: The registry has claimed lcd_probe::REQUESTS before init.
         // The opt-in probe runs before other board workloads or GPIO writers.
         self.0 = Some(unsafe { lcd_probe::read_ids()? });
@@ -34,9 +41,13 @@ fn identify() -> Result<ProbeIds> {
         capabilities: DeviceCapabilities::NONE,
     };
     let baseline = MODEL.0.with(|table| table.resource_usage())?;
-    let id = MODEL
-        .0
-        .with(|table| table.register(info, Driver::LcdProbe(Probe(None)), lcd_probe::REQUESTS))??;
+    let id = MODEL.0.with(|table| {
+        table.register(
+            info,
+            Driver::LcdProbe(Probe(None, false)),
+            lcd_probe::REQUESTS,
+        )
+    })??;
     let initialized = MODEL.init(id);
     if initialized.is_ok() {
         MODEL.deinit(id)?;
@@ -47,7 +58,7 @@ fn identify() -> Result<ProbeIds> {
     }
     initialized?;
     match driver {
-        Driver::LcdProbe(Probe(Some(ids))) => Ok(ids),
+        Driver::LcdProbe(Probe(Some(ids), false)) => Ok(ids),
         _ => Err(DeviceError::InvalidState),
     }
 }
@@ -88,3 +99,7 @@ pub(super) fn report(uart: &mut Option<Usart1>) {
         }
     }
 }
+
+#[cfg(feature = "m11-lcd-demo")]
+#[path = "lcd_demo.rs"]
+pub(super) mod demo;

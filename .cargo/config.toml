@@ -118,6 +118,7 @@ m11-board-no-heap-build = "build --locked --release --target thumbv7m-none-eabi 
 m11-board-no-heap-run = "run --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m11-acceptance,confirmed-hse-8mhz --target-dir target/m11/hse-no-heap"
 m11-acceptance-build = "m11-hsi-console-no-heap-build"
 m11-lcd-probe-build = "build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m11-lcd-probe --target-dir target/m11/lcd-probe/hsi-no-heap"
+m11-lcd-demo-build = "build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m11-lcd-demo --target-dir target/m11/lcd-demo/hsi-no-heap"
 m11-lcd-probe-run = "run --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m11-lcd-probe --target-dir target/m11/lcd-probe/hsi-no-heap"
 m11-touch-probe-build = "build --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m11-touch-probe --target-dir target/m11/touch-probe/hsi-no-heap"
 m11-touch-probe-run = "run --locked --release --target thumbv7m-none-eabi -p anova-firmware --features m11-touch-probe --target-dir target/m11/touch-probe/hsi-no-heap"
