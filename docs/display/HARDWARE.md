@@ -1,10 +1,12 @@
 # Elite ME V6 LCD and touch identification
 
-The Three Blue Whales Elite ME V6 schematic establishes the routes on the
-board's 2×17 TFT connector. The LCD module schematic, the bench module
-markings and a controller readback are still needed to select a controller
-and enable its BSP binding. The current M11 firmware leaves this connector
-untouched.
+The Three Blue Whales Elite ME V6 schematic and the maintainer's module
+photos agree on the 2×17 TFT connector. The installed PCB is an ALIENTEK
+`TFTLCD MODULE V2.3` marked `2.8'/2.4' LCD MODULE`. The maintainer
+confirmed that the module is seated at the `CS/RS` end with power
+restored. The PCB legend covers two panel sizes. The LCD controller sits
+under the display and the rear U1 marking is unreadable in the photo.
+Default M11 profiles leave the connector untouched.
 
 ## Evidence
 
@@ -15,6 +17,10 @@ untouched.
 | `实验13 TFTLCD显示实验-2X17针FSMC屏/README.TXT` and `HARDWARE/LCD/lcd.{c,h}` in `精英ME 标库例程_库函数` | The demo uses FSMC NE4 and A10 for several module sizes. Its source handles multiple LCD controllers, including ILI9341 and SSD1963, and sets PB0 high for the example backlight. README SHA-256 `3ECE80DDAEC07504F7625F5DB9BDA7764465FD7F8152C1CDBB191C6094A50C08`. |
 | `实验26 触摸屏实验-2X17针FSMC屏/README.TXT` and `HARDWARE/TOUCH/touch.{c,h}` in `精英ME 标库例程_库函数` | The demo uses the listed touch nets for serial resistive touch, and also supports capacitive modules with alternate use of those nets. README SHA-256 `EF1A0C4880B3CE026A5915AA67985128449F9423F597F233EA97F9C42C2AEE98`. |
 | [Experimental LCD cat demo](https://github.com/ananwanan/AnovaRT/blob/9693bbdd3c0b844de38898907aae3ee889d266c9/docs/validation/lcd-cat-demo.md) | The precursor assumed an ILI9341, 240 × 320, and active-high backlight. Its own validation record lists build and bench acceptance as pending. |
+| Maintainer front photo, `IMG_20261202_013434_10656.jpg` | ALIENTEK face and 2×17 header. SHA-256 `185EAC11D987B9335A6C9E64FF03B993C0BFFFC3C076F50371C895D4D700A2BC`. |
+| Maintainer rear photo, `IMG_20261202_013440_10657.jpg` | V2.3 PCB, panel-family marking, connector and installed resistors. R1 marked `0` is present on the `L` side of the `8/16BIT` selector and R2 is open. R3 marked `0` is present on the `3V` side of `BACK LIGHT` and R4 is open. SHA-256 `09B15F62BFF7E31E84B55263449AB4FED4A16720192B85EADC61F21B9DBC38B0`. |
+| [ALIENTEK STM32F1 guide, §18.1.1, figures 18.1.1.2–3](https://xuanxuanblingbling.github.io/assets/attachment/stm32/STM32F1%E5%BC%80%E5%8F%91%E6%8C%87%E5%8D%97-%E5%BA%93%E5%87%BD%E6%95%B0%E7%89%88%E6%9C%AC_V3.1.pdf#page=269) | Manufacturer-authored drawing for the 2×17 family, showing a 16-bit 8080 bus, VDD 3.3 V, XPT2046, shared reset and an active-high transistor backlight input. The IM0 option depends on the panel flex wiring. Values in the drawing describe the referenced PCB revision. |
+| [ALIENTEK 2.8-inch module page](https://www.openedv.com/docs/modules/lcd/2.8-TFT%20LCD-320240.html) and [ATK-MD0280 manufacturer reference](https://github.com/openedv/LCD-module_2.8-inch_ATK-MD0280) | The 2.8-inch family uses 240 × 320 and RGB565. The newer reference lists ILI9341 or ST7789, and HR2046, on a 32-pin FPC variant. Choosing the controller for the photographed 2×17 PCB requires a board measurement. |
 
 The original manufacturer documents specify what each candidate can do.
 The Ilitek ILI9341 supports 240 × 320 and a 16-bit 8080 bus. TI's TSC2046
@@ -79,14 +85,41 @@ for both 8 MHz HSI and 72 MHz HSE/PLL before access. [ST RM0008 §21.4–21.5](h
   polling path first. [ST AN2790 §6](https://www.st.com/resource/en/application_note/an2790-tft-lcd-interfacing-with-the-highdensity-stm32f10xxx-fsmc-stmicroelectronics.pdf)
   · [M10 DMA lifetime](../buses/OVERVIEW.md#dma-lifetime)
 
-## Installed module checks
+## Installed module bench checks
+
+Use `cargo m11-lcd-probe-run` for the opt-in LCD readback or
+`cargo m11-touch-probe-run` for the opt-in 2046-family touch check. Both
+commands program Flash. The touch probe waits up to 30 seconds for a
+press, movement and release. The LCD probe waits 120 ms for reset
+settling and reads RDDID and power mode. It tries ILI9341 ID4 only for a
+matching pair of compatible RDDID replies. Both probes restore their
+GPIO configuration before releasing registry claims.
+
+The first HSI run returned `47FF` for every RDDID halfword. After the
+settling delay, RDDID and power mode both returned `43FF` for every
+halfword. Neither capture identified the controller. Check that VDD
+pins 24 and 25 are near 3.3 V relative to ground on the fitted module
+and that NRST pin 5 is high after reset. If those levels are correct,
+capture CS, RS, WR and RD at the module while the probe runs to verify
+the write and read cycles. These values alone cannot prove whether the
+panel drove the bus.
+
+The 2026-12-03 combined HSI No Heap run used source checkpoint
+`22e1960`, with ELF SHA-256
+`8db6e4858b95e62d7a224f8c16fee695d97a267d13d64e66ea5124e45af57fb3`.
+Flash verification, reset and UART capture succeeded. The touch probe
+completed its capture window without the earlier startup timeout and
+reported `PENDING samples=0`. Operator contact was unconfirmed, so this
+result leaves PEN and coordinate conversion unverified. Raw logs are in
+`target/m11/module/combined-bench/`. The image uses 116,536 bytes of
+Flash and reserves 31,368 bytes of SRAM.
 
 | Parameter | Current status | Evidence needed |
 | --- | --- | --- |
-| LCD controller and resolution | Unknown | Module model and PCB revision, front and rear markings, panel flex marking or manufacturer schematic, and readback where supported. |
-| LCD interface and pixel format | 16-bit parallel wiring on the V6 board. Installed interface straps, pixel format, RGB/BGR order and timings are unknown. | Match module pinout and logic levels to the board and confirm the controller's format and read protocol. |
-| LCD reset and backlight | `NRST` and PB0 routes verified on schematic. Module reset behavior and backlight polarity are unknown. | Match module reset, backlight control, power rails, and required current to its schematic. Confirm continuity and idle levels. |
-| Touch controller and interface | Unknown | Touch IC marking or module schematic, resistive or capacitive type, serial protocol, signal polarity and pull requirements, and any remapped module pins. |
+| LCD controller and resolution | ALIENTEK V2.3, 2.8/2.4-inch family. The family uses 240 × 320. | Controller ID readback and the actual visible geometry. |
+| LCD interface and pixel format | Confirmed 2×17 pinout and documented 16-bit 8080 family. R1 low strap observed. | Board ID readback, configured RGB565, RGB/BGR order and timing. |
+| LCD reset and backlight | `NRST` and PB0 routes verified. R3 at the 3 V selection observed. The family drawing supports active-high control. | Observe reset and backlight operation on the installed panel. |
+| Touch controller and interface | 2×17 resistive module family with 2046-series SPI wiring. | Verify conversion and PEN behavior on the bench. The exact U1 marking remains unreadable. |
 | Touch IRQ and CS | PF10 and PF11 routes verified on schematic. Installed behavior is unknown. | Confirm connector pinout, IRQ polarity and idle levels, and that PB2 stays compatible with the `BOOT1` strap through reset. |
 | DMA resources and timing | Unassigned | Resolve the LCD transport and run polling measurements before claiming a channel or IRQ for LCD DMA. |
 
