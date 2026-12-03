@@ -83,6 +83,7 @@ try {
     $stamp = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
     $evidence = Join-Path $OutputDirectory "$stamp-$Workload-$Profile"
     $null = New-Item -ItemType Directory -Path $evidence
+    $evidence = Convert-Path -LiteralPath $evidence
     $summary = Join-Path $evidence 'run.log'
     function Write-Run([string] $Message) {
         $line = "$(Get-Date -Format o) $Message"

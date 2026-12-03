@@ -110,8 +110,9 @@ staged LCD profiles passed Flash verification, reported every LCD phase
 and observed high-priority task preemption during actual pixel writes. The
 maintainer observed the color sequence and cat. HSE TLSF passed the M7
 million-message workload and M8 regression, and five consecutive 400 kHz
-Flash writes verified. Full visual and touch
-acceptance, applicable DMA and reliability checks, and M10 closure are
+Flash writes verified. The operator supplied a raw touch PASS with 33
+contact samples and release. Full visual acceptance, physical touch
+calibration and event delivery, applicable DMA and reliability checks, and M10 closure are
 pending. See the
 [hardware identification](display/HARDWARE.md) and
 [acceptance worksheet](validation/M11-hardware-template.md).
