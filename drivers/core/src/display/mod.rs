@@ -4,6 +4,7 @@
 mod drawing;
 mod font;
 mod geometry;
+mod ili9341;
 mod pixel_cat;
 #[cfg(test)]
 mod tests;
@@ -12,6 +13,7 @@ use crate::{DeviceError, Result};
 
 pub use drawing::DisplayDevice;
 pub use geometry::{Dimensions, Orientation, Rect, Window};
+pub use ili9341::Ili9341;
 pub use pixel_cat::{PIXEL_CAT, PIXEL_CAT_SIZE};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

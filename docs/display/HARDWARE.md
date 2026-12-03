@@ -104,6 +104,15 @@ capture CS, RS, WR and RD at the module while the probe runs to verify
 the write and read cycles. These values alone cannot prove whether the
 panel drove the bus.
 
+The maintainer reported that the earlier pixel cat demonstration displayed
+correctly on the same installation, with the module left in place between
+runs. This establishes a working display-write baseline for that assembly.
+It does not establish the controller ID or explain the later heating.
+The board and module should remain unpowered pending electrical inspection.
+The portable ILI9341 driver uses the documented command protocol and is
+tested with a simulated transport. The production FSMC write binding and
+its measured behavior remain open.
+
 The 2026-12-03 combined HSI No Heap run used source checkpoint
 `22e1960`, with ELF SHA-256
 `8db6e4858b95e62d7a224f8c16fee695d97a267d13d64e66ea5124e45af57fb3`.
