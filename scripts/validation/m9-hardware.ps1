@@ -3,7 +3,7 @@
 param(
     [ValidateSet('hsi-no-heap', 'hsi-tlsf', 'hse-no-heap', 'hse-tlsf')]
     [string] $Profile = 'hsi-no-heap',
-    [ValidateSet('safe', 'button', 'adc', 'buzzer', 'output', 'acceptance', 'm10', 'm10-dma', 'm10-shared', 'm11', 'm11-lcd-probe', 'm11-touch-probe')]
+    [ValidateSet('safe', 'button', 'adc', 'buzzer', 'output', 'acceptance', 'm10', 'm10-dma', 'm10-shared', 'm11', 'm11-lcd-probe', 'm11-lcd-demo', 'm11-touch-probe')]
     [string] $Workload = 'safe',
     [string] $Port,
     [ValidateRange(1, 3600)]
@@ -23,9 +23,15 @@ param(
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-if ($FullRegression -and $Workload -ne 'm11') { throw 'FullRegression is available for the M11 workload.' }
+if ($FullRegression -and $Workload -notin @('m11', 'm11-lcd-demo')) { throw 'FullRegression is available for the M11 model and LCD demo workloads.' }
 if (!$PSBoundParameters.ContainsKey('TimeoutSeconds')) {
-    $TimeoutSeconds = if ($FullRegression -or $Workload -in @('safe', 'acceptance', 'm10')) { 2700 } else { 60 }
+    $TimeoutSeconds = if ($FullRegression -or $Workload -in @('safe', 'acceptance', 'm10')) {
+        2700
+    } elseif ($Workload -eq 'm11-lcd-demo') {
+        120
+    } else {
+        60
+    }
 }
 $feature = @{
     safe = 'm9'; button = 'm9-button-probe'; adc = 'm9-adc-probe'
@@ -35,6 +41,7 @@ $feature = @{
     'm10-shared' = 'm10-shared-bus'
     m11 = 'm11-acceptance'
     'm11-lcd-probe' = 'm11-lcd-probe'
+    'm11-lcd-demo' = 'm11-lcd-demo'
     'm11-touch-probe' = 'm11-touch-probe'
 }[$Workload]
 $features = @($feature)
@@ -47,6 +54,7 @@ $target = switch ($Workload) {
     'm10-shared' { "target/m10/shared-bus/$Profile" }
     'm11' { "target/m11/$Profile" }
     'm11-lcd-probe' { "target/m11/lcd-probe/$Profile" }
+    'm11-lcd-demo' { "target/m11/lcd-demo/$Profile" }
     'm11-touch-probe' { "target/m11/touch-probe/$Profile" }
     default { "target/m9-closure-build/$Workload/$Profile" }
 }
@@ -146,6 +154,7 @@ try {
         'm10-shared' = '^\[M10\] SHARED BUS (?:PASS|FAIL).*worker-PSP=\d+\s*$'
         'm11' = '^\[M11\] SUMMARY (?:BLOCKED software=PASS physical=BLOCKED visual=PENDING|FAIL software=.*)\s*$'
         'm11-lcd-probe' = '^\[M11\] LCD ID (?:READ controller=\S+|FAIL .*)\s*$'
+        'm11-lcd-demo' = '^\[M11\] SUMMARY (?:BLOCKED software=PASS physical=BLOCKED visual=PENDING|FAIL software=.*)\s*$|^\[(?:PANIC|FAULT)\]'
         'm11-touch-probe' = '^\[M11\] TOUCH RAW (?:PASS|PENDING) samples=.* released=(?:true|false)\r?$|^\[M11\] TOUCH RAW FAIL \w+\r?$'
     }[$Workload]
     if ($FullRegression) {
@@ -192,10 +201,14 @@ try {
         'm10-shared' = '^\[M10\] SHARED BUS PASS .*controller-PSP=\d+ worker-PSP=\d+\s*$'
         'm11' = '^\[M11\] SUMMARY BLOCKED software=PASS physical=BLOCKED visual=PENDING\s*$'
         'm11-lcd-probe' = '^\[M11\] LCD ID READ controller=\S+\s*$'
+        'm11-lcd-demo' = '^\[M11\] LCD DEMO software=Ok\(\(\)\) visual=PENDING\s*$'
         'm11-touch-probe' = '^\[M11\] TOUCH RAW (?:PASS|PENDING)\b'
     }
     if (!(Select-String -LiteralPath $raw -Pattern $markers[$Workload] -Quiet)) {
         throw 'UART timed out before the workload marker.'
+    }
+    if ($Workload -eq 'm11-lcd-demo' -and !(Select-String -LiteralPath $raw -Pattern $markers['m11'] -Quiet)) {
+        throw 'UART timed out before the M11 stack and software summary.'
     }
     if ($Workload -eq 'acceptance') {
         foreach ($marker in @(

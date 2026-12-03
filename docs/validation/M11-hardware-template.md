@@ -50,6 +50,47 @@ For a debugger session, build the selected image, then attach using
 `probe-rs attach --chip STM32F103ZETx --protocol swd --speed 950 --no-catch-reset target/m11/hsi-no-heap/thumbv7m-none-eabi/release/anova-firmware`.
 Use the matching ELF for all symbols and record the exact command.
 
+## Staged LCD and raw touch runs
+
+Start with the previously observed HSI No Heap display route. The
+following command overwrites Flash. Keep the observer at the board before
+starting. The capture waits through the M11 stack and summary report.
+
+```powershell
+./scripts/validation/m9-hardware.ps1 -Workload m11-lcd-demo -Profile hsi-no-heap -Port COM5 -SwdSpeed 950 -TimeoutSeconds 120 -OutputDirectory target/m11/evidence -AuthorizeFlash
+```
+
+Match photos or timestamped operator notes to the `LCD STAGE` markers.
+Each stage holds for three seconds. Expect eight solid colors in UART
+order, then a black screen with ASCII, a single white pixel, three colored
+lines, and a framed cat. In the next stage, the cat inside the frame
+becomes a yellow square, the label and lines stay intact, a 12-pixel-wide
+green strip touches the left edge, and only the left half of a second cat
+appears at the right edge. The zero-width draw leaves the label intact.
+Each rotation has a white border, a red logical top-left marker, a blue
+logical bottom-right marker and a rotation label. Sleep should blank the
+screen and switch off the backlight. Wake should restore the backlight
+and the rotation-270 image. Assign visual results from the operator's
+observations or photos. UART success records only firmware execution.
+
+Record `LCD POLL` DWT cycle min/mean/max and sample counts. Full fill
+uses 76,800 halfwords per sample. The tile and bitmap use 1,024 each.
+Timing includes window commands and any scheduler activity. Init
+includes the controller reset and sleep-out waits. `LCD PREEMPT PASS`
+means the higher-priority task ran within the real polled pixel-write
+loop. Keep both the UART and observer records for each profile.
+
+After verifying the touch supply, connector and logic levels, use the
+separate `m11-touch-probe` workload with the same capture command and
+profile. Start with the pen up. On `TOUCH RAW READY`, press, drag and
+release within 30 seconds. Log the idle and pressed PF10 voltages,
+module marking, whether press and release were actually performed, and
+the first and last raw samples. The PEN fields are MCU digital reads.
+Invalid and idle poll counts are observations during the capture.
+Contact timing measures the sample call in DWT cycles and excludes the
+20-tick sleep between polls. Measuring physical-to-event latency needs
+a PEN edge and event delivery trace on a shared time reference.
+
 ## UART interpretation
 
 Expected diagnostic format. This illustrates the protocol. Copy actual

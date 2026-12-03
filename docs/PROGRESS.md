@@ -102,7 +102,16 @@ See the [verification record](validation/M11-local-2026-12-02.md).
 The maintainer observed the physical LCD demo in the HSI No Heap profile.
 UART reported a stable ILI9341 ID and successful LCD drawing.
 See the [LCD bench record](validation/M11-lcd-2026-12-04.md).
-The remaining physical LCD checks, physical touch, applicable DMA and
-reliability checks, and M10 closure are pending. See the
+The staged LCD workload adds visual prompts, polling timing and a
+preemption check during physical pixel writes. The raw touch probe now
+reports PEN levels, invalid samples and contact sampling time. SWD
+attached successfully 20 times. After COM5 was released, all four
+staged LCD profiles passed Flash verification, reported every LCD phase
+and observed high-priority task preemption during actual pixel writes. The
+maintainer observed the color sequence and cat. HSE TLSF passed the M7
+million-message workload and M8 regression, and five consecutive 400 kHz
+Flash writes verified. Full visual and touch
+acceptance, applicable DMA and reliability checks, and M10 closure are
+pending. See the
 [hardware identification](display/HARDWARE.md) and
 [acceptance worksheet](validation/M11-hardware-template.md).

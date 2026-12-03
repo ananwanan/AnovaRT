@@ -300,7 +300,7 @@
       ],
       "status": "in_progress",
       "acceptance": "Identify controllers, implement partial drawing and calibration; verify solid colors, text and coordinates.",
-      "blocker": "Remaining physical LCD checks, physical touch, applicable DMA and reliability checks, and M10 board acceptance are pending.",
+      "blocker": "All four staged LCD profiles passed Flash verification and logged real refresh preemption. Full visual and touch acceptance, applicable DMA and reliability checks, and M10 board acceptance are pending.",
       "evidence": [
         "docs/display/HARDWARE.md",
         "docs/validation/M11-local-2026-12-02.md",

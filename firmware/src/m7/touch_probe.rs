@@ -26,6 +26,14 @@ struct Capture {
     last: Option<RawTouchPoint>,
     samples: u32,
     released: bool,
+    pen_low_before_arm: bool,
+    pen_low_after_arm: bool,
+    idle_polls: u32,
+    invalid_polls: u32,
+    timed_polls: u32,
+    min_cycles: u32,
+    max_cycles: u32,
+    total_cycles: u64,
 }
 
 pub(super) struct Probe {
@@ -38,20 +46,34 @@ impl Device for Probe {
         // SAFETY: The registry has claimed REQUESTS. The opt-in firmware
         // runs on the confirmed module and board routes before other work.
         let mut controller = unsafe { TouchProbe::acquire(self.hclk_hz, ticks, metrics::stamp)? };
+        self.capture.pen_low_before_arm = controller.pen_pressed();
         controller.arm(ticks().wrapping_add(TRANSFER_TICKS))?;
+        self.capture.pen_low_after_arm = controller.pen_pressed();
         let started = ticks();
         while ticks().wrapping_sub(started) < CAPTURE_TICKS {
-            match controller.sample(ticks().wrapping_add(TRANSFER_TICKS))? {
+            let started_cycles = metrics::cycle_time();
+            let sample = controller.sample(ticks().wrapping_add(TRANSFER_TICKS))?;
+            let elapsed_cycles = metrics::cycle_time().wrapping_sub(started_cycles);
+            match sample {
                 TouchSample::Contact(sample) => {
                     self.capture.first.get_or_insert(sample.point);
                     self.capture.last = Some(sample.point);
                     self.capture.samples += 1;
+                    self.capture.min_cycles = if self.capture.timed_polls == 0 {
+                        elapsed_cycles
+                    } else {
+                        self.capture.min_cycles.min(elapsed_cycles)
+                    };
+                    self.capture.max_cycles = self.capture.max_cycles.max(elapsed_cycles);
+                    self.capture.total_cycles += u64::from(elapsed_cycles);
+                    self.capture.timed_polls += 1;
                 }
                 TouchSample::Released if self.capture.samples != 0 => {
                     self.capture.released = true;
                     break;
                 }
-                TouchSample::Released | TouchSample::Invalid => {}
+                TouchSample::Released => self.capture.idle_polls += 1,
+                TouchSample::Invalid => self.capture.invalid_polls += 1,
             }
             runtime::sleep_ticks(POLL_TICKS).map_err(|_| DeviceError::Io)?;
         }
@@ -103,6 +125,25 @@ pub(super) fn report(uart: &mut Option<Usart1>, hclk_hz: u32) {
     if let Some(uart) = uart.as_mut() {
         match result {
             Ok(capture) => {
+                let _ = writeln!(
+                    uart,
+                    "[M11] TOUCH PEN low_before_arm={} low_after_arm={} idle_polls={} invalid_polls={} interval_ticks={}\r",
+                    capture.pen_low_before_arm,
+                    capture.pen_low_after_arm,
+                    capture.idle_polls,
+                    capture.invalid_polls,
+                    POLL_TICKS,
+                );
+                if capture.timed_polls != 0 {
+                    let _ = writeln!(
+                        uart,
+                        "[M11] TOUCH CONTACT SAMPLE cycles_min={} mean={} max={} samples={}\r",
+                        capture.min_cycles,
+                        capture.total_cycles / u64::from(capture.timed_polls),
+                        capture.max_cycles,
+                        capture.timed_polls,
+                    );
+                }
                 let status =
                     if capture.samples >= 2 && capture.released && capture.first != capture.last {
                         "PASS"
