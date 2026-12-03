@@ -300,10 +300,11 @@
       ],
       "status": "in_progress",
       "acceptance": "Identify controllers, implement partial drawing and calibration; verify solid colors, text and coordinates.",
-      "blocker": "Installed LCD and touch module identity and electrical parameters are unconfirmed. M10 board acceptance is still open.",
+      "blocker": "Remaining physical LCD checks, physical touch, applicable DMA and reliability checks, and M10 board acceptance are pending.",
       "evidence": [
         "docs/display/HARDWARE.md",
-        "docs/validation/M11-local-2026-12-02.md"
+        "docs/validation/M11-local-2026-12-02.md",
+        "docs/validation/M11-lcd-2026-12-04.md"
       ]
     },
     {

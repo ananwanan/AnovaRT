@@ -99,7 +99,10 @@ those checks were not supplied. See the [local verification record](validation/M
 M11 adds portable display and touch capabilities. The pin-safe diagnostic
 passed its software workload in all four STM32 clock and heap profiles.
 See the [verification record](validation/M11-local-2026-12-02.md).
-The V6 connector routing is documented, and the installed display and
-touch controllers remain unidentified. Physical acceptance awaits this
-evidence and M10 closure. See the [hardware identification](display/HARDWARE.md)
-and [acceptance worksheet](validation/M11-hardware-template.md).
+The maintainer observed the physical LCD demo in the HSI No Heap profile.
+UART reported a stable ILI9341 ID and successful LCD drawing.
+See the [LCD bench record](validation/M11-lcd-2026-12-04.md).
+The remaining physical LCD checks, physical touch, applicable DMA and
+reliability checks, and M10 closure are pending. See the
+[hardware identification](display/HARDWARE.md) and
+[acceptance worksheet](validation/M11-hardware-template.md).

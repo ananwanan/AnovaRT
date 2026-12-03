@@ -114,8 +114,9 @@ tested with a simulated transport. The opt-in `m11-lcd-demo` firmware
 uses scoped registry claims and the FSMC write transport to draw text and
 the pixel cat. It holds the image for five seconds, then disables the
 backlight and restores the bus. The demo explicitly selects the ILI9341
-protocol based on the earlier working image. Its behavior on the fitted
-panel remains unverified.
+protocol based on the earlier working image. The maintainer subsequently
+observed the demo on the fitted panel, and both ID4 replies identified
+ILI9341. See the [LCD bench record](../validation/M11-lcd-2026-12-04.md).
 
 `cargo m11-lcd-demo-build` builds the HSI No Heap image without
 connecting to the board. Strict target Clippy and ELF checks passed.
@@ -133,7 +134,7 @@ Flash and reserves 31,368 bytes of SRAM.
 
 | Parameter | Current status | Evidence needed |
 | --- | --- | --- |
-| LCD controller and resolution | ALIENTEK V2.3, 2.8/2.4-inch family. The family uses 240 × 320. | Controller ID readback and the actual visible geometry. |
+| LCD controller and resolution | ALIENTEK V2.3, 2.8/2.4-inch family. Both ID4 replies identify ILI9341. The family uses 240 × 320. | Confirm the actual visible geometry. |
 | LCD interface and pixel format | Confirmed 2×17 pinout and documented 16-bit 8080 family. R1 low strap observed. | Board ID readback, configured RGB565, RGB/BGR order and timing. |
 | LCD reset and backlight | `NRST` and PB0 routes verified. R3 at the 3 V selection observed. The family drawing supports active-high control. | Observe reset and backlight operation on the installed panel. |
 | Touch controller and interface | 2×17 resistive module family with 2046-series SPI wiring. | Verify conversion and PEN behavior on the bench. The exact U1 marking remains unreadable. |
